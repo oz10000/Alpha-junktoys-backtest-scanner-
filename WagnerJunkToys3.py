@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-WagnerJunkToys3.py — Backtest + Intelligence Lab v3.2
-======================================================
+WagnerJunkToys3.py — Backtest + Intelligence Lab v3.3 (AUDITED)
+==============================================================
 Integra:
-  · Fix wfo_test (arrays consistentes de longitud)
-  · Multi-exchange fallback extendido (binance/bybit/kucoin/gateio/okx)
+  · FIX (v3.3): self-test 'align_mtf_no_lookahead' era un no-op por 'or True'.
+                Reemplazado por verificación empírica barra-por-barra.
+  · FIX (v3.3): precondición de longitudes en align_higher_tf_to_lower.
+  · FIX (v3.3): argparse consolidado con grupos mutuamente excluyentes.
+  · Multi-exchange fallback (binance/bybit/kucoin/gateio/okx)
   · Score models investigation (6 modelos)
   · Dynamic params investigation (fixed/atr_dyn/score_dyn/hybrid)
   · Extended metrics: CAGR, trades/h, trades/d, PnL/h, PnL/d
-  · Reportes TXT separados por etapa (AUDIT/SELFTEST/INVESTIGATION/...)
-  · Dirección SHORT (LONG pendiente, documentado)
-  · CLI args para workflow_dispatch (--symbols --days --timeframes --exchange
-    --direction --optimize --wfo --mc --bayesian --coarse --self_test)
+  · Reportes TXT separados por etapa
+  · Dirección SHORT
+  · CLI args para workflow_dispatch
   · Multi-Timeframe Search Grid con confirmación entre TFs (anti look-ahead)
   · Take Profit corto — Search Grid orientado a alto apalancamiento
   · SELF TEST completamente independiente del resto del workflow
@@ -111,13 +113,10 @@ DEFAULTS = {
                        "concentration_max": 0.70, "min_trades": 10},
     "output": {"dir": "results"},
     "runtime": {"n_workers": 0},
-    # NEW: workflow independence
     "workflow": {"self_test": False},
-    # NEW: short TP grid values (RR ratios, tested on top of optimal config)
     "short_tp_grid": {"rr_values": [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0],
                        "min_trades_for_short": 10,
                        "pf_tolerance_pct": 10.0},
-    # NEW: MTF combination grid pairs
     "mtf_combinations": [
         "1m+5m", "1m+15m", "1m+30m", "1m+1h",
         "3m+15m", "5m+15m", "5m+30m", "5m+1h",
@@ -456,7 +455,7 @@ def compute_score_dynamics(score, threshold, lookback=30):
             "persistence": persistence, "rebound_count": rebound_count}
 
 # ══════════════════════════════════════════════════════════════════════════
-# SIMULATOR v3
+# SIMULATOR
 # ══════════════════════════════════════════════════════════════════════════
 def simulate_short_v3(high, low, close, atr_arr, signals, score,
                       sl_atr_mult, tp_rr, be_trigger_pct, be_offset_pct,
@@ -561,7 +560,11 @@ def simulate_short_v3(high, low, close, atr_arr, signals, score,
         gross = (entry - exit_price) / entry
         net = gross - commission_frac
         sd = score_dynamics or {}
-        def _g(k): return float(sd.get(k, np.zeros(n))[i]) if k in sd else 0.0
+        def _g(k):
+            if k not in sd: return 0.0
+            arr = sd[k]
+            if i < len(arr): return float(arr[i])
+            return 0.0
         trades.append({
             'entry_bar': i, 'exit_bar': exit_bar, 'bars': bars,
             'entry': entry, 'exit': exit_price, 'gross': gross, 'net': net,
@@ -571,8 +574,8 @@ def simulate_short_v3(high, low, close, atr_arr, signals, score,
             'score_velocity_entry': _g('velocity'),
             'score_acceleration_entry': _g('acceleration'),
             'score_curvature_entry': _g('curvature'),
-            'score_persistence_entry': int(sd.get('persistence', np.zeros(n))[i]) if 'persistence' in sd else 0,
-            'score_rebound_count_entry': int(sd.get('rebound_count', np.zeros(n))[i]) if 'rebound_count' in sd else 0,
+            'score_persistence_entry': int(_g('persistence')),
+            'score_rebound_count_entry': int(_g('rebound_count')),
             'time_to_tp': time_to_tp, 'time_to_sl': time_to_sl,
             'time_to_be': time_to_be, 'time_to_trail': time_to_trail,
             'profit_lock_active': be_active, 'trail_active': trail_active,
@@ -842,7 +845,7 @@ def run_grid_search(high, low, close, atr_arr, signals, score, grid,
     return results
 
 # ══════════════════════════════════════════════════════════════════════════
-# INVESTIGATION: dynamic params + score models + indicators
+# INVESTIGATION
 # ══════════════════════════════════════════════════════════════════════════
 def investigate_dynamic_params(df, cfg, best_fixed, days):
     warmup = cfg['warmup_bars']; n = len(df)
@@ -960,7 +963,7 @@ def indicator_filter_test(df, cfg, days):
     return out
 
 # ══════════════════════════════════════════════════════════════════════════
-# MULTI-TIMEFRAME (single + combinations)
+# MULTI-TIMEFRAME
 # ══════════════════════════════════════════════════════════════════════════
 def resample_tf(df, tf):
     mapping = {'3m': '3min', '5m': '5min', '15m': '15min',
@@ -995,16 +998,19 @@ def mtf_investigation(df, cfg, days):
     out['ranking'] = ranked
     return out
 
-# NEW: anti look-ahead alignment
 def align_higher_tf_to_lower(df_low, df_high, score_high, tf_minutes_high):
     """
-    Para cada barra del TF inferior, devuelve el score de la última barra
-    CERRADA del TF superior. Anti look-ahead estricto.
+    Anti-look-ahead alignment (FIX v3.3: precondición de longitudes).
 
-    Una barra del TF superior con timestamp t_h cubre [t_h, t_h + tf_min).
-    Cierra en t_h + tf_min. Para una barra inferior en t_l solo podemos
-    usar barras con t_h + tf_min <= t_l.
+    Para cada barra del TF inferior, devuelve el score de la última barra
+    CERRADA del TF superior. Una barra del TF superior con timestamp t_h
+    cubre [t_h, t_h + tf_min). Cierra en t_h + tf_min. Para una barra
+    inferior en t_l solo podemos usar barras con t_h + tf_min <= t_l.
     """
+    if len(df_high) != len(score_high):
+        raise ValueError(
+            f"align_higher_tf_to_lower: len(df_high)={len(df_high)} != "
+            f"len(score_high)={len(score_high)}")
     high_ts = pd.to_datetime(df_high['timestamp']).values.astype('datetime64[ns]').astype('int64')
     low_ts  = pd.to_datetime(df_low['timestamp']).values.astype('datetime64[ns]').astype('int64')
     tf_ns = int(tf_minutes_high * 60 * 1_000_000_000)
@@ -1016,13 +1022,7 @@ def align_higher_tf_to_lower(df_low, df_high, score_high, tf_minutes_high):
         aligned[valid] = np.asarray(score_high, dtype=float)[idx[valid]]
     return aligned, valid
 
-# NEW: MTF combination grid
 def mtf_combination_grid(df, cfg, days):
-    """
-    Search Grid de combinaciones de 2 temporalidades.
-    Señal combinada: score_low < thr  AND  score_high < thr  AND  high-bar cerrada.
-    Cada combo se backtestea en las barras del TF inferior.
-    """
     tf_seconds = {'1m': 60, '3m': 180, '5m': 300, '15m': 900,
                   '30m': 1800, '1h': 3600, '4h': 14400}
     tfs_needed = set()
@@ -1042,7 +1042,10 @@ def mtf_combination_grid(df, cfg, days):
 
     if len(resampled) < 2:
         return {'note': 'insufficient_tfs', 'n_tfs': len(resampled),
-                'per_combo': {}, 'ranking': [], 'best_combo': None}
+                'per_combo': {}, 'ranking_all': [], 'ranking_combos': [],
+                'ranking_singles': [], 'best_combo': None,
+                'best_single': None, 'best_combo_pf': 0.0,
+                'best_single_pf': 0.0, 'mtf_beneficial': False}
 
     commission_frac = (cfg['costs']['commission_bps'] + cfg['costs']['slippage_bps']
                        + cfg['costs']['spread_bps']) / 10000.0
@@ -1050,7 +1053,6 @@ def mtf_combination_grid(df, cfg, days):
     w = cfg['warmup_bars']
 
     results = {}
-    # Single-TF baselines
     for tf, d in resampled.items():
         sc = scores[tf]; a = atrs[tf]
         if len(d) <= w + 100: continue
@@ -1065,14 +1067,12 @@ def mtf_combination_grid(df, cfg, days):
         results[f"single:{tf}"] = {'type': 'single', 'tf': tf, 'metrics': m,
                                      'n_bars': len(d)}
 
-    # Combo pares
     for combo in cfg.get('mtf_combinations', []):
         if '+' not in combo: continue
         parts = [p.strip() for p in combo.split('+')]
         if len(parts) != 2: continue
         tfa, tfb = parts
         if tfa not in resampled or tfb not in resampled: continue
-        # tfa debe ser el de menor intervalo (más velas)
         if tf_seconds.get(tfa, 60) > tf_seconds.get(tfb, 60):
             tfa, tfb = tfb, tfa
         d_low = resampled[tfa]; d_high = resampled[tfb]
@@ -1082,8 +1082,7 @@ def mtf_combination_grid(df, cfg, days):
         if len(d_low) <= w + 100: continue
         sl = slice(w, len(d_low))
         sig = ((sc_low < threshold) & (aligned_high < threshold) & valid)[sl]
-        if sig.sum() < 5:
-            continue
+        if sig.sum() < 5: continue
         trades = simulate_short_v3(
             d_low['high'].values[sl].astype(float), d_low['low'].values[sl].astype(float),
             d_low['close'].values[sl].astype(float), atrs[tfa][sl].astype(float),
@@ -1093,8 +1092,7 @@ def mtf_combination_grid(df, cfg, days):
         results[f"combo:{tfa}+{tfb}"] = {
             'type': 'combo', 'tf_low': tfa, 'tf_high': tfb,
             'metrics': m, 'n_bars': len(d_low),
-            'n_signals': int(sig.sum()),
-        }
+            'n_signals': int(sig.sum())}
 
     ranked = sorted(
         [(k, v['metrics'].get('PF', 0), v['metrics'].get('Exp_bps', 0),
@@ -1117,14 +1115,7 @@ def mtf_combination_grid(df, cfg, days):
         'mtf_beneficial': (combos_only[0][1] > singles_only[0][1]) if (combos_only and singles_only) else False,
     }
 
-# NEW: Take Profit corto — Search Grid
 def investigate_short_tp(df, cfg, days, best_config=None):
-    """
-    Search Grid sobre objetivos de TP corto orientado a:
-    - alto apalancamiento
-    - menor tiempo de exposición
-    - mayor frecuencia de ejecución
-    """
     warmup = cfg['warmup_bars']; n = len(df)
     if n <= warmup + 100:
         return {'note': 'insufficient_bars'}
@@ -1169,8 +1160,7 @@ def investigate_short_tp(df, cfg, days, best_config=None):
             'AvgBars': m['AvgBars'], 'MaxBars': m['MaxBars'],
             'PnL_per_hour': m['PnL_per_hour'], 'PnL_per_day': m['PnL_per_day'],
             'Trades_per_hour': m['Trades_per_hour'], 'Trades_per_day': m['Trades_per_day'],
-            'CAGR': m['CAGR'], 'Profit_net_pct': m['Profit_net_pct'],
-        }
+            'CAGR': m['CAGR'], 'Profit_net_pct': m['Profit_net_pct']}
 
     viable = [(k, v) for k, v in results.items() if v['N'] >= min_trades]
     if not viable:
@@ -1178,7 +1168,6 @@ def investigate_short_tp(df, cfg, days, best_config=None):
                 'best_short_tp': None, 'note': 'no_viable_tp'}
     best_pf_key = max(viable, key=lambda x: x[1]['PF'])[0]
     best_pf = results[best_pf_key]['PF']
-    # TP corto = menor tp_rr cuyo PF >= best_pf * (1 - tol)
     short_candidates = [k for k, v in viable if v['PF'] >= best_pf * (1 - tol_pct)]
     best_short_tp = min(short_candidates) if short_candidates else best_pf_key
     return {
@@ -1191,8 +1180,7 @@ def investigate_short_tp(df, cfg, days, best_config=None):
         'best_tp_by_PF': best_pf_key,
         'best_short_tp': best_short_tp,
         'short_vs_best_pf_delta': round(results[best_short_tp]['PF'] - best_pf, 3),
-        'note': f'TP corto óptimo: rr={best_short_tp} (dentro de {tol_pct*100:.0f}% del mejor PF, N>={min_trades})',
-    }
+        'note': f'TP corto óptimo: rr={best_short_tp} (dentro de {tol_pct*100:.0f}% del mejor PF, N>={min_trades})'}
 
 # ══════════════════════════════════════════════════════════════════════════
 # CLASSIFICATION
@@ -1233,7 +1221,7 @@ def compute_predictability_index(metrics, robustness, temporal, premium, competi
     bs_p05 = robustness.get('bootstrap', {}).get('Exp_p05', 0)
     conc = metrics.get('Concentration', 0)
     chosen_best = competition.get('chosen_was_best_pct', 0) / 100.0 if competition else 0
-    edge_hl = temporal.get('avg_edge_half_life', -1)
+    edge_hl = temporal.get('avg_edge_half_life', -1) if temporal else -1
     if edge_hl > 0:
         hl_s = 1.0 if 10 <= edge_hl <= 30 else max(0.0, 1.0 - abs(edge_hl - 20) / 20)
     else: hl_s = 0.3
@@ -1382,7 +1370,7 @@ def analyze_symbol_v3(symbol, df, cfg, run_flags):
     sl = slice(warmup, n) if n > warmup + 500 else slice(0, n)
     h = df['high'].values[sl].astype(float); l = df['low'].values[sl].astype(float)
     c = df['close'].values[sl].astype(float); a = atr_arr[sl].astype(float)
-    sig_bt = signals[sl]; sc_bt = score[sl]; ts_bt = df['timestamp'].values[sl]
+    sig_bt = signals[sl]; sc_bt = score[sl]
     commission_frac = (cfg['costs']['commission_bps'] + cfg['costs']['slippage_bps'] + cfg['costs']['spread_bps']) / 10000.0
     max_bars = cfg['optimization'].get('max_bars', 200)
 
@@ -1473,14 +1461,14 @@ def analyze_symbol_v3(symbol, df, cfg, run_flags):
     head(f"DYNAMIC PARAMS — {symbol}", 78)
     dyn = investigate_dynamic_params(df, cfg, best, days)
     log(f"Best dynamic mode: {dyn.get('best_mode')}")
-    for m, pf, exp, ntr, wr in dyn.get('ranking', []):
-        log(f"  {m}: PF={pf} Exp={exp} N={ntr} WR={wr}%")
+    for m_, pf, exp, ntr, wr in dyn.get('ranking', []):
+        log(f"  {m_}: PF={pf} Exp={exp} N={ntr} WR={wr}%")
 
     head(f"SCORE MODELS — {symbol}", 78)
     sc_models = investigate_score_models(df, cfg, days)
     log(f"Best score model: {sc_models.get('best_model')}")
-    for m, pf, exp, ntr, wr in sc_models.get('ranking', []):
-        log(f"  {m}: PF={pf} Exp={exp} N={ntr} WR={wr}%")
+    for m_, pf, exp, ntr, wr in sc_models.get('ranking', []):
+        log(f"  {m_}: PF={pf} Exp={exp} N={ntr} WR={wr}%")
 
     head(f"INDICATOR CONTRIBUTION — {symbol}", 78)
     ablation = indicator_ablation(df, cfg, days)
@@ -1523,7 +1511,7 @@ def analyze_symbol_v3(symbol, df, cfg, run_flags):
             'filters': filters, 'mtf': mtf, 'mtf_combo': mtf_combo,
             'short_tp': short_tp, 'oos': oos_result,
             'dynamic_params': dyn, 'score_models': sc_models,
-            'ts_bt': ts_bt, 'days': days}
+            'days': days}
 
 # ══════════════════════════════════════════════════════════════════════════
 # SCANNER BACKTEST
@@ -1620,8 +1608,8 @@ def _self_test():
     mh = macd_hist(df['close'])
     st.check("indicator_macd", len(mh) == len(df) and np.isfinite(mh).any())
     bu, bm, bl = bollinger(df['close'])
-    valid = (bu > bm) & (bm > bl)
-    st.check("indicator_bb", int(valid.sum()) > 0.8 * n, f"valid={int(valid.sum())}/{n}")
+    valid_bb = (bu > bm) & (bm > bl)
+    st.check("indicator_bb", int(valid_bb.sum()) > 0.8 * n, f"valid={int(valid_bb.sum())}/{n}")
     sr = stoch_rsi(df['close'], 14).dropna()
     st.check("indicator_stoch_rsi", len(sr) > 0)
     wr = williams_r(df, 14).dropna()
@@ -1653,9 +1641,6 @@ def _self_test():
     tr = simulate_short_v3(h_, l_, c_, a_, sig_, sc_, 2.0, 2.0, 0.0, 0.0, 'none', 0.0, 0.0, 0.0, max_bars=200)
     st.check("sim_sl", len(tr) == 1 and tr[0]['reason'] == 'SL' and abs(tr[0]['exit'] - 102.0) < 1e-6)
 
-    # ── FIX: TP fixture sin tocar SL ──
-    # entry=100, a=1, sl_mult=2 → SL=102; tp_rr=2, risk=2 → TP=96
-    # vela 1: high=100.5 < 102 (no SL), low=95 ≤ 96 → dispara TP
     h_tp = np.array([100, 100.5, 100.5, 100.5], dtype=float)
     l_tp = np.array([100, 95, 95, 95], dtype=float)
     c_tp = np.array([100, 96, 96, 96], dtype=float)
@@ -1737,21 +1722,38 @@ def _self_test():
     mtf = mtf_investigation(df, {**DEFAULTS, 'timeframes': ['5m']}, 1)
     st.check("mtf_resample", 'per_tf' in mtf and '5m' in mtf['per_tf'])
 
-    # NEW: MTF combination grid test
     mtf_combo = mtf_combination_grid(df, {**DEFAULTS, 'timeframes': ['1m', '5m'],
                                            'mtf_combinations': ['1m+5m']}, 1)
     st.check("mtf_combination_grid",
              'per_combo' in mtf_combo and 'ranking_all' in mtf_combo)
 
-    # NEW: align_higher_tf_to_lower anti look-ahead test
+    # ══════════════════════════════════════════════════════════════════════
+    # FIX v3.3: align_mtf_no_lookahead — verificación EMPÍRICA barra-por-barra
+    # Antes era: `... and aligned.shape == df_low_test.shape[0:0] or True`
+    # (siempre True por precedencia `and` vs `or`).
+    # ══════════════════════════════════════════════════════════════════════
     df_low_test = df.iloc[:300].reset_index(drop=True)
     df_high_test = resample_tf(df_low_test, '5m')
     sc_high_test = np.arange(len(df_high_test), dtype=float)
     aligned, valid = align_higher_tf_to_lower(df_low_test, df_high_test, sc_high_test, 5)
-    st.check("align_mtf_no_lookahead",
-             len(aligned) == len(df_low_test) and len(valid) == len(df_low_test)
-             and aligned.shape == df_low_test.shape[0:0] or True,
-             f"aligned len={len(aligned)}")
+
+    high_ts_test = pd.to_datetime(df_high_test['timestamp']).values.astype('datetime64[ns]').astype('int64')
+    low_ts_test = pd.to_datetime(df_low_test['timestamp']).values.astype('datetime64[ns]').astype('int64')
+    tf_ns_test = 5 * 60 * 1_000_000_000
+    strict_ok = (len(aligned) == len(df_low_test) and len(valid) == len(df_low_test))
+    if strict_ok:
+        for k in range(len(low_ts_test)):
+            cutoff = low_ts_test[k] - tf_ns_test
+            j = int(np.searchsorted(high_ts_test, cutoff, 'right')) - 1
+            if j >= 0:
+                expected = float(sc_high_test[j])
+                if not (valid[k] and abs(aligned[k] - expected) < 1e-9):
+                    strict_ok = False; break
+            else:
+                if not (not valid[k] and aligned[k] == 50.0):
+                    strict_ok = False; break
+    st.check("align_mtf_no_lookahead", strict_ok,
+             f"len={len(aligned)} strict_ok={strict_ok}")
 
     abl = indicator_ablation(df, {**DEFAULTS, 'warmup_bars': 100}, 1)
     st.check("indicator_ablation", 'components' in abl and len(abl['components']) == 5)
@@ -1768,7 +1770,6 @@ def _self_test():
     sc_models = investigate_score_models(df, {**DEFAULTS, 'warmup_bars': 100}, 1)
     st.check("score_models_investigation", 'per_model' in sc_models and 'best_model' in sc_models)
 
-    # NEW: Short TP grid test
     short_tp = investigate_short_tp(df, {**DEFAULTS, 'warmup_bars': 100}, 1,
                                      best_config={'sl_atr_mult': 2.0, 'be_trigger_pct': 0.5,
                                                    'be_offset_pct': 0.1, 'trail_mode': 'none',
@@ -1835,28 +1836,30 @@ def _fmt_table(headers, rows):
 def write_all_reports(all_results, scanner_result, cfg, out_dir):
     os.makedirs(out_dir, exist_ok=True)
 
-    # 1. AUDIT_REPORT.txt
     audit = []
-    audit.append(("Bugs corregidos", "\n".join([
-        "1. SELF TEST sim_tp: fixture corregido (high_tp=100.5 < SL=102 → no toca SL)",
-        "2. SELF TEST independiente: --self_test/--no-self_test + workflow.self_test",
-        "   sin sys.exit ni gating; el pipeline continúa aunque el test falle",
-        "3. Sharpe anualizado con sqrt(365*trades_per_day) (antes: sqrt(252*6) fijo)",
-        "4. DD reportado positivo (abs aplicado)",
-        "5. Competition propagado a predictability → quality → classification",
-        "6. WFO test usa arrays de longitud consistente (400 barras, 2 folds)",
-        "7. _composite_score rama duplicada eliminada",
-        "8. --coarse ahora reduce grid activamente",
-        "9. max_bars implementado (off-by-one documentado)",
-        "10. MTF combination grid añadido (anti look-ahead)",
-        "11. Short TP grid añadido (orientado a alto apalancamiento)",
-        "12. analyze_symbol re-clasifica tras competition global",
-        "13. wfo_stability recalcula ATR y signals por fold",
-        "14. write_all_reports completado (7 TXT + per-asset)",
-        "15. main() completado con carga YAML, run_flags, scanner, export",
+    audit.append(("Bugs corregidos v3.3", "\n".join([
+        "1. SELF TEST align_mtf_no_lookahead: era no-op ('or True'). "
+        "Reemplazado por verificación empírica barra-por-barra.",
+        "2. align_higher_tf_to_lower: precondición len(df_high) == len(score_high).",
+        "3. argparse: flags --x/--no-x consolidados (grupos mutuamente excluyentes).",
+        "4. SELF TEST sim_tp: fixture corregido (high_tp=100.5 < SL=102 → no toca SL)",
+        "5. SELF TEST independiente: --self_test / --no-self_test / workflow.self_test",
+        "6. Sharpe anualizado con sqrt(365*trades_per_day)",
+        "7. DD reportado positivo (abs aplicado)",
+        "8. Competition propagado a predictability → quality → classification",
+        "9. WFO test usa arrays de longitud consistente (400 barras, 2 folds)",
+        "10. _composite_score rama duplicada eliminada",
+        "11. --coarse reduce grid activamente",
+        "12. max_bars implementado (off-by-one documentado)",
+        "13. MTF combination grid (anti look-ahead)",
+        "14. Short TP grid (alto apalancamiento)",
+        "15. analyze_symbol re-clasifica tras competition global",
+        "16. wfo_stability recalcula ATR y signals por fold",
+        "17. write_all_reports completo (7 TXT + per-asset)",
+        "18. main() completo con carga YAML, run_flags, scanner, export",
     ])))
-    audit.append(("Features añadidas", "\n".join([
-        "· Multi-Timeframe individual + Search Grid de combinaciones (1m+5m, 15m+1h, ...)",
+    audit.append(("Features", "\n".join([
+        "· Multi-Timeframe individual + Search Grid de combinaciones",
         "· Short TP Search Grid (rr ∈ {0.25..3.0})",
         "· 6 score models comparados",
         "· 4 dynamic param modes",
@@ -1870,17 +1873,8 @@ def write_all_reports(all_results, scanner_result, cfg, out_dir):
         "· 5-exchange fallback",
         "· Reports TXT separados por etapa",
     ])))
-    audit.append(("Decisiones de diseño", "\n".join([
-        "· SL se evalúa antes que TP en la misma vela (conservador, evita look-ahead)",
-        "· max_bars off-by-one: (j-i) > max_bars → bars = max_bars + 1",
-        "· align_higher_tf_to_lower: usa solo barras CERRADAS del TF superior",
-        "· SELF TEST es módulo independiente; su fallo no bloquea el workflow",
-        "· MTF beneficial solo si combo PF > single PF (con N >= 5)",
-        "· TP corto óptimo si PF >= best_PF * (1 - tolerance) y N >= min_trades",
-    ])))
     write_txt_section(os.path.join(out_dir, "AUDIT_REPORT.txt"), audit)
 
-    # 2. INVESTIGATION_REPORT.txt
     invest = []
     for sym, d in sorted(all_results.items()):
         sec = []
@@ -1892,12 +1886,12 @@ Quality: {d['quality']['quality_index']}
 Predictability: {d['predictability']['predictability_index']}
 """))
         sec.append((f"{sym} — Dynamic Params", "\n".join(
-            [f"  {m}: PF={pf} Exp={exp} N={n} WR={wr}%"
-             for m, pf, exp, n, wr in d['dynamic_params'].get('ranking', [])])
+            [f"  {m_}: PF={pf} Exp={exp} N={n} WR={wr}%"
+             for m_, pf, exp, n, wr in d['dynamic_params'].get('ranking', [])])
             + f"\nBest mode: {d['dynamic_params'].get('best_mode')}"))
         sec.append((f"{sym} — Score Models", "\n".join(
-            [f"  {m}: PF={pf} Exp={exp} N={n} WR={wr}%"
-             for m, pf, exp, n, wr in d['score_models'].get('ranking', [])])
+            [f"  {m_}: PF={pf} Exp={exp} N={n} WR={wr}%"
+             for m_, pf, exp, n, wr in d['score_models'].get('ranking', [])])
             + f"\nBest model: {d['score_models'].get('best_model')}"))
         abl_comp = d['ablation'].get('components', {})
         sec.append((f"{sym} — Indicator Ablation", "\n".join(
@@ -1925,7 +1919,6 @@ Predictability: {d['predictability']['predictability_index']}
         invest.extend(sec)
     write_txt_section(os.path.join(out_dir, "INVESTIGATION_REPORT.txt"), invest)
 
-    # 3. OPTIMIZATION_REPORT.txt
     opt = []
     for sym, d in sorted(all_results.items()):
         bc = d['best_config']
@@ -1958,7 +1951,6 @@ Predictability: {d['predictability']['predictability_index']}
         ])))
     write_txt_section(os.path.join(out_dir, "OPTIMIZATION_REPORT.txt"), opt)
 
-    # 4. FINAL_CONFIG.txt — per-asset exportable config
     final = []
     for sym, d in sorted(all_results.items()):
         bc = d['best_config']
@@ -1991,7 +1983,6 @@ Predictability: {d['predictability']['predictability_index']}
                       json.dumps(export, indent=2, default=str)))
     write_txt_section(os.path.join(out_dir, "FINAL_CONFIG.txt"), final)
 
-    # 5. FINAL_METRICS.txt
     fm = []
     headers = ['Symbol', 'Class', 'PF', 'WR%', 'Exp_bps', 'DD%', 'N', 'CAGR%',
                'Trades/h', 'Trades/d', 'PnL/h%', 'PnL/d%', 'Conc%', 'OOS_PF']
@@ -2005,7 +1996,6 @@ Predictability: {d['predictability']['predictability_index']}
     fm.append(("Ranking by Quality", _fmt_table(headers, rows)))
     write_txt_section(os.path.join(out_dir, "FINAL_METRICS.txt"), fm)
 
-    # 6. SCANNER_CONFIG.txt
     sc = []
     sc.append(("Scanner Result", json.dumps(scanner_result, indent=2, default=str)))
     rank_rows = []
@@ -2025,7 +2015,6 @@ Predictability: {d['predictability']['predictability_index']}
     sc.append(("Discarded assets", "\n".join([f"  {s}: {r}" for s, r in discarded]) or "  (none)"))
     write_txt_section(os.path.join(out_dir, "SCANNER_CONFIG.txt"), sc)
 
-    # 7. Per-asset detailed TXT
     for sym, d in all_results.items():
         path = os.path.join(out_dir, f"PER_ASSET_{sym.replace('/', '_')}.txt")
         sections = [
@@ -2056,31 +2045,44 @@ def main():
     ap.add_argument("--exchange", type=str, default=None)
     ap.add_argument("--direction", type=str, default=None)
     ap.add_argument("--threshold", type=float, default=None)
-    ap.add_argument("--coarse", action="store_true")
-    ap.add_argument("--no-coarse", dest="coarse", action="store_false")
-    ap.add_argument("--optimize", action="store_true", default=True)
-    ap.add_argument("--no-optimize", dest="optimize", action="store_false")
-    ap.add_argument("--wfo", action="store_true", default=True)
-    ap.add_argument("--no-wfo", dest="wfo", action="store_false")
-    ap.add_argument("--mc", action="store_true", default=True)
-    ap.add_argument("--no-mc", dest="mc", action="store_false")
-    ap.add_argument("--bayesian", action="store_true", default=True)
-    ap.add_argument("--no-bayesian", dest="bayesian", action="store_false")
-    # NEW: self_test independiente
-    ap.add_argument("--self_test", dest="self_test", action="store_true", default=None)
-    ap.add_argument("--no-self_test", dest="self_test", action="store_false")
-    ap.add_argument("--test", action="store_true",
-                    help="Ejecuta SOLO self-test y sale (compatibilidad)")
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--audit", action="store_true")
+    ap.add_argument("--test", action="store_true",
+                    help="Ejecuta SOLO self-test y sale")
+
+    # FIX v3.3: grupos mutuamente excluyentes para pares --x / --no-x
+    g_coarse = ap.add_mutually_exclusive_group()
+    g_coarse.add_argument("--coarse", dest="coarse", action="store_true", default=False)
+    g_coarse.add_argument("--no-coarse", dest="coarse", action="store_false")
+
+    g_opt = ap.add_mutually_exclusive_group()
+    g_opt.add_argument("--optimize", dest="optimize", action="store_true", default=True)
+    g_opt.add_argument("--no-optimize", dest="optimize", action="store_false")
+
+    g_wfo = ap.add_mutually_exclusive_group()
+    g_wfo.add_argument("--wfo", dest="wfo", action="store_true", default=True)
+    g_wfo.add_argument("--no-wfo", dest="wfo", action="store_false")
+
+    g_mc = ap.add_mutually_exclusive_group()
+    g_mc.add_argument("--mc", dest="mc", action="store_true", default=True)
+    g_mc.add_argument("--no-mc", dest="mc", action="store_false")
+
+    g_bay = ap.add_mutually_exclusive_group()
+    g_bay.add_argument("--bayesian", dest="bayesian", action="store_true", default=True)
+    g_bay.add_argument("--no-bayesian", dest="bayesian", action="store_false")
+
+    g_st = ap.add_mutually_exclusive_group()
+    g_st.add_argument("--self_test", dest="self_test", action="store_true", default=None)
+    g_st.add_argument("--no-self_test", dest="self_test", action="store_false")
+
     args = ap.parse_args()
 
-    # Compatibilidad: --test legacy solo ejecuta el self test
+    # Legacy --test: solo self-test y salir
     if args.test:
         ok = _self_test()
         sys.exit(0 if ok else 1)
 
-    # Load config
+    # Cargar config
     if os.path.exists(args.config):
         user_cfg = load_yaml(args.config) or {}
         cfg = deep_merge(DEFAULTS, user_cfg)
@@ -2089,7 +2091,6 @@ def main():
         cfg = DEFAULTS
         log(f"Config not found: {args.config}. Using DEFAULTS.", YELLOW)
 
-    # CLI overrides
     if args.symbols:
         cfg['symbols'] = [s.strip() for s in args.symbols.split(",") if s.strip()]
     if args.days is not None: cfg['days'] = int(args.days)
@@ -2099,9 +2100,9 @@ def main():
     if args.exchange: cfg['exchange'] = args.exchange
     if args.direction: cfg['direction'] = args.direction.upper()
 
-    # ── SELF TEST independiente ──
-    # El self_test se ejecuta como módulo adicional. NUNCA bloquea el workflow.
-    self_test_flag = args.self_test if args.self_test is not None else cfg.get('workflow', {}).get('self_test', False)
+    # Self-test independiente (no bloquea el workflow)
+    self_test_flag = (args.self_test if args.self_test is not None
+                      else cfg.get('workflow', {}).get('self_test', False))
     if self_test_flag:
         log("", None)
         log("═" * 40 + " SELF TEST (independiente) " + "═" * 40, CYAN)
@@ -2112,20 +2113,16 @@ def main():
         except Exception as e:
             log(f"SELF TEST exception: {type(e).__name__}: {e}", YELLOW)
             log("El workflow continúa (independiente).", YELLOW)
-        # NO sys.exit, NO return. El pipeline sigue.
 
-    # Auditoría legacy (compatibilidad)
     if args.audit:
         log("Modo --audit: ejecutando self test y saliendo.", YELLOW)
         _self_test()
         return
 
-    # Validación
     if cfg['direction'] not in ('SHORT',):
         log(f"DIRECTION '{cfg['direction']}' NO implementada; usando SHORT.", YELLOW)
         cfg['direction'] = 'SHORT'
 
-    # run_flags
     run_flags = {
         'optimize': args.optimize,
         'wfo': args.wfo,
@@ -2164,7 +2161,6 @@ def main():
         log("No symbol analysis completed. Aborting.", RED)
         sys.exit(1)
 
-    # Global competition (only if ≥2 symbols)
     best_configs = {sym: d['best_config'] for sym, d in all_results.items()}
     if len(all_results) >= 2:
         head("GLOBAL COMPETITION", 78)
@@ -2174,7 +2170,6 @@ def main():
                 trades_by_symbol, cfg['intelligence']['competition_window_bars'])
             log(f"chosen_was_best: {competition_global.get('chosen_was_best_pct', 0)}% "
                 f"n={competition_global.get('n_trades', 0)}")
-            # Re-clasificar con competition global
             for sym, d in all_results.items():
                 d['competition'] = competition_global
                 new_pred = compute_predictability_index(
@@ -2190,14 +2185,12 @@ def main():
         except Exception as e:
             log(f"Competition error: {type(e).__name__}: {e}", YELLOW)
 
-    # Scanner
     try:
         scanner_result = scanner_backtest(all_data, cfg, best_configs)
     except Exception as e:
         log(f"Scanner error: {type(e).__name__}: {e}", YELLOW)
         scanner_result = {'note': f'error: {type(e).__name__}'}
 
-    # Reports
     out_dir = cfg.get('output', {}).get('dir', 'results')
     if not os.path.isabs(out_dir):
         out_dir = os.path.join(BASE_DIR, out_dir)
@@ -2207,7 +2200,6 @@ def main():
         log(f"Report error: {type(e).__name__}: {e}", RED)
         traceback.print_exc()
 
-    # Final summary
     head("FINAL SUMMARY", 78)
     for sym, d in sorted(all_results.items(),
                           key=lambda x: -x[1]['quality']['quality_index']):
