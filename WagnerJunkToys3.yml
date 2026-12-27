@@ -1,5 +1,5 @@
 # WagnerJunkToys3.yml — Configuración editable
-# Compatible con Pydroid 3, Python puro
+# Compatible con Pydroid 3. Python puro.
 
 symbols:
   - XRP/USDT
@@ -11,21 +11,26 @@ warmup_bars: 300
 score_threshold: 20.0
 session: ALL
 
-# ── Multi-Timeframe ──
+# Exchange preferido: 'auto' = prueba todos los fallbacks en orden
+exchange: auto
+
+# Dirección: SHORT, LONG, BOTH
+direction: SHORT
+
+# Multi-timeframe
 timeframes:
-  - 1m    # base
+  - 1m
   - 3m
   - 5m
   - 15m
-# Para cada TF se re-muestrea desde 1m y se ejecuta pipeline completo.
 
-# ── Costos ──
+# Costos
 costs:
   commission_bps: 4.0
   slippage_bps: 2.0
   spread_bps: 1.0
 
-# ── Optimización ──
+# Optimización
 optimization:
   break_even:
     trigger_min_pct: 0.0
@@ -47,9 +52,9 @@ optimization:
     modes: [none, immediate, activation]
     activation_pct_values: [0.3, 0.6]
     distance_atr_values: [1.0]
-  max_bars: 200   # duración máxima del trade
+  max_bars: 200
 
-# ── Robustez estadística ──
+# Robustez estadística
 robustness:
   wfo_folds: 4
   mc_iterations: 500
@@ -59,9 +64,9 @@ robustness:
   bayesian_alpha: 1.0
   bayesian_beta: 1.0
 
-# ── Indicadores externos a testear ──
+# Indicadores externos
 indicators:
-  test_external: [rsi, macd, bb, stoch_rsi, williams_r]
+  test_external: [rsi, macd, bb, stoch_rsi, williams]
   rsi_period: 14
   rsi_overbought: 70
   bb_period: 20
@@ -71,16 +76,32 @@ indicators:
   macd_signal: 9
   stoch_rsi_period: 14
   williams_period: 14
-  obv_period: 20
 
-# ── Inteligencia ──
+# Score models a investigar
+score_models:
+  - dog             # baseline 5-component
+  - dog_momentum    # solo momentum
+  - dog_trend       # solo trend
+  - dog_mean_rev    # weakness + structure
+  - dog_follow      # momentum + trend
+  - dog_reverse     # 100 - dog (para LONG)
+
+# Modos de parámetros dinámicos
+dynamic_params:
+  modes:
+    - fixed         # baseline
+    - atr_dyn       # ajuste por percentil ATR
+    - score_dyn     # ajuste por fuerza del score
+    - hybrid        # combinación
+
+# Inteligencia
 intelligence:
   curve_stride: 20
   wait_lookahead_bars: 60
   competition_window_bars: 30
   edge_half_life_threshold: 0.5
 
-# ── Clasificación ──
+# Clasificación
 classification:
   A_quality_min: 75.0
   A_predictability_min: 70.0
