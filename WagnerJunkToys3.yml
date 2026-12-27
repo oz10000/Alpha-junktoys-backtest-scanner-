@@ -1,0 +1,96 @@
+# WagnerJunkToys3.yml — Configuración editable
+# Compatible con Pydroid 3, Python puro
+
+symbols:
+  - XRP/USDT
+  - DOGE/USDT
+  - SOL/USDT
+
+days: 30
+warmup_bars: 300
+score_threshold: 20.0
+session: ALL
+
+# ── Multi-Timeframe ──
+timeframes:
+  - 1m    # base
+  - 3m
+  - 5m
+  - 15m
+# Para cada TF se re-muestrea desde 1m y se ejecuta pipeline completo.
+
+# ── Costos ──
+costs:
+  commission_bps: 4.0
+  slippage_bps: 2.0
+  spread_bps: 1.0
+
+# ── Optimización ──
+optimization:
+  break_even:
+    trigger_min_pct: 0.0
+    trigger_max_pct: 1.0
+    trigger_step_pct: 0.25
+    offset_min_pct: 0.0
+    offset_max_pct: 0.2
+    offset_step_pct: 0.1
+  take_profit:
+    rr_min: 1.0
+    rr_max: 3.0
+    rr_step: 0.5
+  stop_loss:
+    methods: [atr]
+    atr_min: 1.5
+    atr_max: 3.0
+    atr_step: 0.5
+  trailing:
+    modes: [none, immediate, activation]
+    activation_pct_values: [0.3, 0.6]
+    distance_atr_values: [1.0]
+  max_bars: 200   # duración máxima del trade
+
+# ── Robustez estadística ──
+robustness:
+  wfo_folds: 4
+  mc_iterations: 500
+  bootstrap_iterations: 500
+  oos_fraction: 0.2
+  sensitivity_range: 0.2
+  bayesian_alpha: 1.0
+  bayesian_beta: 1.0
+
+# ── Indicadores externos a testear ──
+indicators:
+  test_external: [rsi, macd, bb, stoch_rsi, williams_r]
+  rsi_period: 14
+  rsi_overbought: 70
+  bb_period: 20
+  bb_std: 2.0
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  stoch_rsi_period: 14
+  williams_period: 14
+  obv_period: 20
+
+# ── Inteligencia ──
+intelligence:
+  curve_stride: 20
+  wait_lookahead_bars: 60
+  competition_window_bars: 30
+  edge_half_life_threshold: 0.5
+
+# ── Clasificación ──
+classification:
+  A_quality_min: 75.0
+  A_predictability_min: 70.0
+  B_quality_min: 50.0
+  B_predictability_min: 50.0
+  concentration_max: 0.70
+  min_trades: 10
+
+output:
+  dir: results
+
+runtime:
+  n_workers: 0
