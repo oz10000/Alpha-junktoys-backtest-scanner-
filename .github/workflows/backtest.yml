@@ -6,61 +6,154 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:
-  schedule:
-    - cron: '0 2 * * 0'  # domingos 02:00 UTC
+    inputs:
+      symbols:
+        description: 'Activos (separados por coma, SIN sufijo USDT. Ej: XRP,DOGE,SOL)'
+        required: false
+        default: 'XRP,DOGE,SOL'
+        type: string
+      days:
+        description: 'Días históricos a analizar'
+        required: false
+        default: '30'
+        type: string
+      timeframes:
+        description: 'Temporalidades (separadas por coma). Ej: 1m,3m,5m,15m'
+        required: false
+        default: '1m,3m,5m,15m'
+        type: string
+      exchange:
+        description: 'Exchange preferido (binance/bybit/kucoin/gateio/okx/auto)'
+        required: false
+        default: 'auto'
+        type: string
+      direction:
+        description: 'Dirección a analizar'
+        required: false
+        default: 'SHORT'
+        type: choice
+        options: [SHORT, LONG, BOTH]
+      do_optimization:
+        description: 'Ejecutar optimización completa'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      do_selftest:
+        description: 'Ejecutar SELF TEST'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      do_audit:
+        description: 'Ejecutar auditoría'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      do_wfo:
+        description: 'Ejecutar Walk-Forward'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      do_mc:
+        description: 'Ejecutar Monte Carlo'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      do_bayesian:
+        description: 'Ejecutar análisis Bayesiano'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      coarse:
+        description: 'Modo coarse (grid reducido para CI)'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
 
 jobs:
   self-test:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.do_selftest == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+        with: { python-version: '3.11' }
       - name: Install deps
-        run: |
-          pip install --upgrade pip
-          pip install numpy pandas pyyaml requests
+        run: pip install --upgrade pip && pip install numpy pandas pyyaml requests
       - name: SELF TEST
         run: python WagnerJunkToys3.py --test
-      - name: Audit
-        run: python WagnerJunkToys3.py --audit
-      - name: Upload selftest log
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: selftest-log
-          path: results/
+          name: selftest-report
+          path: results/SELFTEST_REPORT.txt
 
-  backtest:
+  audit:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.do_audit == 'true' }}
     needs: self-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+        with: { python-version: '3.11' }
       - name: Install deps
-        run: |
-          pip install --upgrade pip
-          pip install numpy pandas pyyaml requests
-      - name: Run backtest (coarse)
-        run: python WagnerJunkToys3.py --config WagnerJunkToys3.yml --coarse
-        timeout-minutes: 60
-      - name: Upload reports
+        run: pip install --upgrade pip && pip install numpy pandas pyyaml requests
+      - name: AUDIT
+        run: python WagnerJunkToys3.py --audit
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
+        with:
+          name: audit-report
+          path: results/AUDIT_REPORT.txt
+
+  backtest:
+    needs: [self-test, audit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install deps
+        run: pip install --upgrade pip && pip install numpy pandas pyyaml requests
+
+      - name: Resolve inputs
+        id: inp
+        run: |
+          echo "symbols=${{ inputs.symbols || 'XRP,DOGE,SOL' }}" >> $GITHUB_OUTPUT
+          echo "days=${{ inputs.days || '30' }}" >> $GITHUB_OUTPUT
+          echo "timeframes=${{ inputs.timeframes || '1m,3m,5m,15m' }}" >> $GITHUB_OUTPUT
+          echo "exchange=${{ inputs.exchange || 'auto' }}" >> $GITHUB_OUTPUT
+          echo "direction=${{ inputs.direction || 'SHORT' }}" >> $GITHUB_OUTPUT
+          echo "opt_flag=$( [ '${{ inputs.do_optimization || 'true' }}' = 'true' ] && echo '--optimize' || echo '--no-optimize' )" >> $GITHUB_OUTPUT
+          echo "wfo_flag=$( [ '${{ inputs.do_wfo || 'true' }}' = 'true' ] && echo '--wfo' || echo '--no-wfo' )" >> $GITHUB_OUTPUT
+          echo "mc_flag=$( [ '${{ inputs.do_mc || 'true' }}' = 'true' ] && echo '--mc' || echo '--no-mc' )" >> $GITHUB_OUTPUT
+          echo "bayes_flag=$( [ '${{ inputs.do_bayesian || 'true' }}' = 'true' ] && echo '--bayesian' || echo '--no-bayesian' )" >> $GITHUB_OUTPUT
+          echo "coarse_flag=$( [ '${{ inputs.coarse || 'true' }}' = 'true' ] && echo '--coarse' || echo '--no-coarse' )" >> $GITHUB_OUTPUT
+
+      - name: Backtest + Investigation
+        run: |
+          python WagnerJunkToys3.py \
+            --config WagnerJunkToys3.yml \
+            --symbols "${{ steps.inp.outputs.symbols }}" \
+            --days "${{ steps.inp.outputs.days }}" \
+            --timeframes "${{ steps.inp.outputs.timeframes }}" \
+            --exchange "${{ steps.inp.outputs.exchange }}" \
+            --direction "${{ steps.inp.outputs.direction }}" \
+            ${{ steps.inp.outputs.opt_flag }} \
+            ${{ steps.inp.outputs.wfo_flag }} \
+            ${{ steps.inp.outputs.mc_flag }} \
+            ${{ steps.inp.outputs.bayes_flag }} \
+            ${{ steps.inp.outputs.coarse_flag }}
+        timeout-minutes: 180
+
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: backtest-reports
           path: results/
-      - name: Commit results to gh-pages
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        run: |
-          git config user.name 'github-actions'
-          git config user.email 'actions@github.com'
-          mkdir -p docs
-          cp -r results/* docs/ 2>/dev/null || true
-          git add docs/ || true
-          git commit -m 'chore: update backtest reports [skip ci]' || true
-          git push || true
