@@ -1,0 +1,108 @@
+name: Backtest 2.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Comma-separated symbols (ej. XRP/USDT,DOGE/USDT)"
+        required: false
+        default: "XRP/USDT,DOGE/USDT"
+      days:
+        description: "Días de histórico"
+        required: false
+        default: "30"
+      exchange:
+        description: "Exchange (auto|binance|bybit|kucoin|gateio|okx)"
+        required: false
+        default: "auto"
+      direction:
+        description: "Dirección (SHORT|LONG)"
+        required: false
+        default: "SHORT"
+      score_threshold:
+        description: "Umbral de score"
+        required: false
+        default: "20"
+      timeframes:
+        description: "Timeframes (csv)"
+        required: false
+        default: "1m,3m,5m,15m"
+      coarse:
+        description: "Grid coarse (menos configs, más rápido)"
+        required: false
+        type: boolean
+        default: false
+      no_optimize:
+        description: "Skip optimization"
+        required: false
+        type: boolean
+        default: false
+      no_wfo:
+        description: "Skip Walk-Forward"
+        required: false
+        type: boolean
+        default: false
+      no_mc:
+        description: "Skip Monte Carlo + bootstrap"
+        required: false
+        type: boolean
+        default: false
+      scanner:
+        description: "Run scanner backtest"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy pandas pyyaml requests
+
+      - name: Run self-test
+        run: python WagnerJunkToys4.py --self-test
+
+      - name: Run backtest
+        env:
+          SYMBOLS: ${{ inputs.symbols }}
+          DAYS: ${{ inputs.days }}
+          EXCHANGE: ${{ inputs.exchange }}
+          DIRECTION: ${{ inputs.direction }}
+          SCORE_THRESHOLD: ${{ inputs.score_threshold }}
+          TIMEFRAMES: ${{ inputs.timeframes }}
+          COARSE: ${{ inputs.coarse }}
+          NO_OPT: ${{ inputs.no_optimize }}
+          NO_WFO: ${{ inputs.no_wfo }}
+          NO_MC: ${{ inputs.no_mc }}
+          SCANNER: ${{ inputs.scanner }}
+        run: |
+          ARGS="--symbols $SYMBOLS --days $DAYS --exchange $EXCHANGE --direction $DIRECTION --score-threshold $SCORE_THRESHOLD --timeframes $TIMEFRAMES"
+          if [ "$COARSE" = "true" ]; then ARGS="$ARGS --coarse"; fi
+          if [ "$NO_OPT" = "true" ]; then ARGS="$ARGS --no-optimize"; fi
+          if [ "$NO_WFO" = "true" ]; then ARGS="$ARGS --no-wfo"; fi
+          if [ "$NO_MC" = "true" ]; then ARGS="$ARGS --no-mc"; fi
+          if [ "$SCANNER" = "true" ]; then ARGS="$ARGS --scanner"; fi
+          echo "Running: python WagnerJunkToys4.py $ARGS"
+          python WagnerJunkToys4.py $ARGS
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-results-${{ github.run_id }}
+          path: |
+            results/
+            cache/
+          retention-days: 30
