@@ -5,6 +5,7 @@ meta:
   days: 30
   exchange: "auto"
   quick: false
+  lab_min_trades: 30
 
 global:
   warmup_bars: 300
@@ -27,7 +28,7 @@ global:
 
 assets:
   XRP/USDT:
-    enabled: true
+    enabled: false          # se activa cuando scanner_lab lo apruebe
     timeframe: "5m"
     htf: "1h"
     threshold: 20.0
@@ -44,11 +45,12 @@ assets:
       n_oos: 0
       pbo: null
       dsr: null
+      below_min_trades: false
       approved: false
       reason: "not validated — ejecutar scanner_lab"
 
   DOGE/USDT:
-    enabled: true
+    enabled: false
     timeframe: "5m"
     htf: "1h"
     threshold: 20.0
@@ -65,5 +67,6 @@ assets:
       n_oos: 0
       pbo: null
       dsr: null
+      below_min_trades: false
       approved: false
       reason: "not validated — ejecutar scanner_lab"
