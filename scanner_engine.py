@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""scanner_engine.py — Motor de producción del scanner.
+"""
+scanner_engine.py — Motor de producción del scanner (v2).
 
 Lee scanner_config.yaml, analiza el mercado actual y devuelve señales
 para ejecución manual o automática. No ejecuta backtesting.
+
+v2 (cambios):
+  · analyze_asset_with_diag(): devuelve (signals, diag) donde diag SIEMPRE
+    trae el estado del activo (score actual, distancia al umbral, error)
+    aunque no haya señal. Permite que el dashboard responda "¿qué está
+    pasando ahora?" cuando n_signals == 0.
+  · scan_market(): añade per_asset, n_scanned, progress_cb para barra de
+    progreso en Streamlit.
+  · analyze_asset(): wrapper retro-compatible sobre analyze_asset_with_diag.
 """
 from __future__ import annotations
 
@@ -49,7 +59,6 @@ def _htf_context(df, htf, threshold):
 
 def _is_approved(acfg):
     """Solo se escanean activos con validación aprobada.
-
     Si el config no tiene bloque `validation` (config legacy) se permite.
     Si `validation.approved` es False explícitamente → se ignora.
     """
@@ -59,24 +68,24 @@ def _is_approved(acfg):
     return True
 
 
-def analyze_asset(asset_cfg, global_cfg, lookback=2):
-    sym = asset_cfg.get("symbol")
-    tf = asset_cfg.get("timeframe", "5m")
-    warmup = int(global_cfg.get("warmup_bars", 300))
-    bars_needed = warmup + lookback + 60
-    days = _days_for(bars_needed, _interval_minutes(tf))
+def _f(v):
+    try:
+        v = float(v)
+        return None if not np.isfinite(v) else round(v, 6)
+    except Exception:
+        return None
 
-    df = fetch_recent(sym, days, interval=tf,
-                      exchange=global_cfg.get("exchange", "auto"))
-    if df is None or len(df) < warmup + 20:
-        return []
 
-    score, atr_arr, comps = compute_dog_score(df)
-    score = np.asarray(score, dtype=float)
-    atr_arr = np.asarray(atr_arr, dtype=float)
+# ══════════════════════════════════════════════════════════════════════════
+# SIGNAL GENERATION (núcleo)
+# ══════════════════════════════════════════════════════════════════════════
+def _generate_signals_from(df, score, atr_arr, comps, asset_cfg,
+                           global_cfg, threshold, lookback, warmup):
+    """Genera señales a partir de df + score ya computados.
+    No hace fetch; el caller se encarga de eso.
+    """
     ind = build_indicator_frame(
         df, atr_arr, {"indicators": global_cfg.get("indicators", {})})
-    threshold = float(asset_cfg.get("threshold", 20.0))
     signals_mask = score < threshold
 
     mtf_cfg = asset_cfg.get("mtf_filter", {}) or {}
@@ -150,7 +159,8 @@ def analyze_asset(asset_cfg, global_cfg, lookback=2):
                     1.0 - float(tr_cfg.get("activation_pct", 0.5)) / 100.0),
             })
 
-        strength = max(0.0, min(1.0, (threshold - score[i]) / max(threshold, 1e-9)))
+        strength = max(0.0, min(1.0,
+                                (threshold - score[i]) / max(threshold, 1e-9)))
         conf = 50.0 + 40.0 * strength
         reasons = [f"score {score[i]:.1f} < {threshold:.1f}"]
         mtf_ctx_out = None
@@ -169,9 +179,9 @@ def analyze_asset(asset_cfg, global_cfg, lookback=2):
             }
 
         out.append({
-            "symbol": sym,
+            "symbol": asset_cfg.get("symbol", "?"),
             "direction": asset_cfg.get("direction", "SHORT"),
-            "timeframe": tf,
+            "timeframe": asset_cfg.get("timeframe", "5m"),
             "score": round(float(score[i]), 2),
             "confidence": round(min(100.0, conf), 1),
             "entry": round(entry, 8),
@@ -197,16 +207,87 @@ def analyze_asset(asset_cfg, global_cfg, lookback=2):
     return out
 
 
-def _f(v):
+# ══════════════════════════════════════════════════════════════════════════
+# ANALYZE WITH DIAGNOSTIC (nuevo)
+# ══════════════════════════════════════════════════════════════════════════
+def analyze_asset_with_diag(asset_cfg, global_cfg, lookback=2):
+    """
+    Analiza un activo y devuelve (signals, diag).
+
+    diag SIEMPRE contiene el estado del activo aunque no haya señal:
+      · symbol, timeframe, threshold
+      · score_last   → score de la última barra
+      · distance     → threshold − score_last (>0: falta caer; <0: ya pasó)
+      · n_signals    → cantidad de señales generadas
+      · fetched_bars → cantidad de barras descargadas
+      · error        → None si OK, string si falló
+    """
+    sym = asset_cfg.get("symbol", "?")
+    tf = asset_cfg.get("timeframe", "5m")
+    warmup = int(global_cfg.get("warmup_bars", 300))
+    bars_needed = warmup + lookback + 60
+    days = _days_for(bars_needed, _interval_minutes(tf))
+    threshold = float(asset_cfg.get("threshold", 20.0))
+
+    diag = {
+        "symbol": sym,
+        "timeframe": tf,
+        "threshold": threshold,
+        "score_last": None,
+        "distance": None,
+        "n_signals": 0,
+        "fetched_bars": 0,
+        "error": None,
+    }
+
     try:
-        v = float(v)
-        return None if not np.isfinite(v) else round(v, 6)
-    except Exception:
-        return None
+        df = fetch_recent(sym, days, interval=tf,
+                          exchange=global_cfg.get("exchange", "auto"))
+    except Exception as e:
+        diag["error"] = f"fetch: {type(e).__name__}: {e}"
+        return [], diag
+
+    if df is None or df.empty:
+        diag["error"] = "sin datos"
+        return [], diag
+
+    diag["fetched_bars"] = len(df)
+
+    if len(df) < warmup + 20:
+        diag["error"] = f"datos insuficientes: {len(df)} < {warmup + 20}"
+        return [], diag
+
+    try:
+        score, atr_arr, comps = compute_dog_score(df)
+    except Exception as e:
+        diag["error"] = f"score: {type(e).__name__}: {e}"
+        return [], diag
+
+    score = np.asarray(score, dtype=float)
+    atr_arr = np.asarray(atr_arr, dtype=float)
+
+    if len(score) > 0 and np.isfinite(score[-1]):
+        diag["score_last"] = round(float(score[-1]), 2)
+        diag["distance"] = round(threshold - float(score[-1]), 2)
+
+    signals = _generate_signals_from(
+        df, score, atr_arr, comps, asset_cfg, global_cfg,
+        threshold, lookback, warmup,
+    )
+    diag["n_signals"] = len(signals)
+    return signals, diag
+
+
+def analyze_asset(asset_cfg, global_cfg, lookback=2):
+    """Wrapper retro-compatible: devuelve solo signals."""
+    signals, _ = analyze_asset_with_diag(
+        asset_cfg, global_cfg, lookback=lookback)
+    return signals
 
 
 def rank_signals(signals, top_k=5, max_positions=None):
-    ranked = sorted(signals, key=lambda s: (-s.get("confidence", 0.0), s["score"]))
+    ranked = sorted(signals,
+                    key=lambda s: (-s.get("confidence", 0.0), s["score"]))
     out = []
     seen = set()
     for s in ranked:
@@ -221,29 +302,64 @@ def rank_signals(signals, top_k=5, max_positions=None):
     return out
 
 
-def scan_market(config, mode="manual", top_k=None, lookback=2):
+def scan_market(config, mode="manual", top_k=None, lookback=2,
+                progress_cb=None):
+    """
+    Escanea el mercado completo.
+
+    progress_cb: callable(i, total, symbol) opcional para barra de progreso.
+    Devuelve dict con: mode, generated_at, n_signals, n_scanned,
+                      signals, per_asset, errors, skipped_unapproved.
+    """
     assets = config.get("assets", {}) or {}
     global_cfg = config.get("global", {}) or {}
     signals = []
+    per_asset = {}
     errors = []
     skipped = []
-    for sym, acfg in assets.items():
+
+    items = list(assets.items())
+    total = len(items)
+
+    for i, (sym, acfg) in enumerate(items):
+        if progress_cb:
+            progress_cb(i, total, sym)
+
         if not acfg.get("enabled", False):
             continue
         if not _is_approved(acfg):
             skipped.append(sym)
             continue
+
         acfg2 = dict(acfg)
         acfg2["symbol"] = sym
+
         try:
-            signals.extend(analyze_asset(acfg2, global_cfg, lookback=lookback))
+            sigs, diag = analyze_asset_with_diag(
+                acfg2, global_cfg, lookback=lookback)
+            signals.extend(sigs)
+            per_asset[sym] = diag
         except Exception as e:
-            errors.append({"symbol": sym, "error": f"{type(e).__name__}: {e}"})
+            err = f"{type(e).__name__}: {e}"
+            errors.append({"symbol": sym, "error": err})
+            per_asset[sym] = {
+                "symbol": sym,
+                "timeframe": acfg.get("timeframe", "?"),
+                "threshold": acfg.get("threshold"),
+                "score_last": None,
+                "distance": None,
+                "n_signals": 0,
+                "fetched_bars": 0,
+                "error": err,
+            }
+
+    if progress_cb:
+        progress_cb(total, total, "done")
 
     signals.sort(key=lambda s: s["score"])
     if mode == "automatic":
-        k = top_k or (global_cfg.get("modes", {}).get("automatic", {}) or {}).get(
-            "top_k", 5)
+        k = top_k or (global_cfg.get("modes", {})
+                      .get("automatic", {}) or {}).get("top_k", 5)
         signals = rank_signals(signals, top_k=int(k),
                                max_positions=global_cfg.get("max_positions"))
 
@@ -251,7 +367,9 @@ def scan_market(config, mode="manual", top_k=None, lookback=2):
         "mode": mode,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "n_signals": len(signals),
+        "n_scanned": len(per_asset),
         "signals": signals,
+        "per_asset": per_asset,
         "errors": errors,
         "skipped_unapproved": skipped,
     }
@@ -260,9 +378,10 @@ def scan_market(config, mode="manual", top_k=None, lookback=2):
 if __name__ == "__main__":
     cfg = load_config()
     out = scan_market(cfg, mode="manual")
-    print(f"Señales: {out['n_signals']}")
-    if out.get("skipped_unapproved"):
-        print(f"Activos omitidos (no aprobados): {out['skipped_unapproved']}")
+    print(f"Señales: {out['n_signals']} · "
+          f"activos escaneados: {out['n_scanned']} · "
+          f"saltados (no aprobados): {len(out['skipped_unapproved'])}")
     for s in out["signals"]:
-        print(f"  {s['symbol']} {s['direction']} score={s['score']} "
-              f"conf={s['confidence']} entry={s['entry']} tp={s['tp']} sl={s['sl']}")
+        print(f"  {s['symbol']:<12} {s['direction']:<6} "
+              f"score={s['score']:<6} conf={s['confidence']:<5} "
+              f"entry={s['entry']} tp={s['tp']} sl={s['sl']}")
