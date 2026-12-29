@@ -1,0 +1,69 @@
+meta:
+  version: "1.0"
+  generated_at: "2026-01-01T00:00:00+00:00"
+  source: "default (ejecutar scanner_lab para regenerar)"
+  days: 30
+  exchange: "auto"
+  quick: false
+
+global:
+  warmup_bars: 300
+  max_positions: 5
+  top_k_per_day: 5
+  ranking_method: "score_ascending"
+  risk_per_trade: 0.01
+  min_pf_oos: 1.2
+  require_mtf: false
+  require_profit_lock: false
+  modes:
+    manual:
+      selection: "all_signals"
+      top_k: null
+      explainability: true
+    automatic:
+      selection: "top_k_per_day"
+      top_k: 5
+      max_positions: 5
+
+assets:
+  XRP/USDT:
+    enabled: true
+    timeframe: "5m"
+    htf: "1h"
+    threshold: 20.0
+    direction: "SHORT"
+    tp: {type: "rr", value: 1.25}
+    sl: {type: "atr", value: 2.0}
+    profit_lock: {enabled: true, trigger_pct: 0.5, offset_pct: 0.2}
+    trailing: {enabled: true, mode: "activation", activation_pct: 0.5, dist_atr: 1.2}
+    mtf_filter: {enabled: false, mode: "none"}
+    validation:
+      n_trades: 0
+      pf_oos: 0.0
+      wr_oos: 0.0
+      n_oos: 0
+      pbo: null
+      dsr: null
+      approved: false
+      reason: "not validated — ejecutar scanner_lab"
+
+  DOGE/USDT:
+    enabled: true
+    timeframe: "5m"
+    htf: "1h"
+    threshold: 20.0
+    direction: "SHORT"
+    tp: {type: "rr", value: 1.25}
+    sl: {type: "atr", value: 2.0}
+    profit_lock: {enabled: true, trigger_pct: 0.5, offset_pct: 0.2}
+    trailing: {enabled: true, mode: "activation", activation_pct: 0.5, dist_atr: 1.2}
+    mtf_filter: {enabled: false, mode: "none"}
+    validation:
+      n_trades: 0
+      pf_oos: 0.0
+      wr_oos: 0.0
+      n_oos: 0
+      pbo: null
+      dsr: null
+      approved: false
+      reason: "not validated — ejecutar scanner_lab"
