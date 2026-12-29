@@ -22,18 +22,23 @@ def cmd_lab(args):
         quick=args.quick,
         config_out=args.config_out,
         output_dir=args.output_dir,
+        min_trades=args.min_trades,
     )
 
 
 def cmd_scan(args):
     from scanner_engine import load_config, scan_market
     cfg = load_config(args.config)
-    out = scan_market(cfg, mode=args.mode, top_k=args.top_k, lookback=args.lookback)
+    out = scan_market(cfg, mode=args.mode, top_k=args.top_k,
+                      lookback=args.lookback)
     print(f"\n=== SCAN [{out['mode']}] {out['generated_at']} ===")
     print(f"Señales: {out['n_signals']}")
+    if out.get("skipped_unapproved"):
+        print(f"Omitidos (no aprobados): {out['skipped_unapproved']}")
     for s in out["signals"]:
-        print(f"  {s['symbol']:<12} {s['direction']:<6} score={s['score']:<6} "
-              f"conf={s['confidence']:<5} entry={s['entry']} tp={s['tp']} sl={s['sl']}")
+        print(f"  {s['symbol']:<12} {s['direction']:<6} "
+              f"score={s['score']:<6} conf={s['confidence']:<5} "
+              f"entry={s['entry']} tp={s['tp']} sl={s['sl']}")
     if out["errors"]:
         print("Errores:")
         for e in out["errors"]:
@@ -63,6 +68,7 @@ def main():
     pl.add_argument("--timeframes", default=None)
     pl.add_argument("--exchange", default=None)
     pl.add_argument("--quick", action="store_true")
+    pl.add_argument("--min-trades", type=int, default=None)
     pl.add_argument("--config-out", default=None)
     pl.add_argument("--output-dir", default=None)
     pl.set_defaults(func=cmd_lab)
