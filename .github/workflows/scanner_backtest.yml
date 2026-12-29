@@ -1,0 +1,60 @@
+name: Scanner Production Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Años de histórico (1 o 2)"
+        required: true
+        type: choice
+        options: ["1", "2"]
+        default: "1"
+      capital:
+        description: "Capital inicial USD (100 / 1000 / 10000)"
+        required: true
+        type: choice
+        options: ["100", "1000", "10000"]
+        default: "1000"
+      leverage:
+        description: "Leverage mode: 'all' o csv '1,2,3,5,10'"
+        required: false
+        default: "all"
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run production backtest
+        env:
+          YEARS: ${{ inputs.years }}
+          CAPITAL: ${{ inputs.capital }}
+          LEV: ${{ inputs.leverage }}
+        run: |
+          echo "Backtest: years=$YEARS capital=$CAPITAL lev=$LEV"
+          python scanner_backtest_production.py \
+            --years "$YEARS" \
+            --capital "$CAPITAL" \
+            --lev-mode "$LEV"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner-backtest-${{ github.run_id }}-${{ inputs.years }}y-${{ inputs.capital }}usd
+          path: results/backtest_production/
+          retention-days: 30
