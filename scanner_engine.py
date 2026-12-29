@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-scanner_engine.py — Motor de producción del scanner.
+"""scanner_engine.py — Motor de producción del scanner.
 
 Lee scanner_config.yaml, analiza el mercado actual y devuelve señales
 para ejecución manual o automática. No ejecuta backtesting.
@@ -23,9 +22,11 @@ from scanner_lab import build_indicator_frame, _htf_arrays
 
 
 def load_config(path=None):
-    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "scanner_config.yaml")
+    path = path or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "scanner_config.yaml")
     if not os.path.exists(path):
-        raise FileNotFoundError(f"No existe {path}. Ejecutá: python run_scanner.py lab")
+        raise FileNotFoundError(
+            f"No existe {path}. Ejecutá: python run_scanner.py lab")
     with open(path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
@@ -46,6 +47,18 @@ def _htf_context(df, htf, threshold):
     return h
 
 
+def _is_approved(acfg):
+    """Solo se escanean activos con validación aprobada.
+
+    Si el config no tiene bloque `validation` (config legacy) se permite.
+    Si `validation.approved` es False explícitamente → se ignora.
+    """
+    val = acfg.get("validation")
+    if isinstance(val, dict) and val.get("approved") is False:
+        return False
+    return True
+
+
 def analyze_asset(asset_cfg, global_cfg, lookback=2):
     sym = asset_cfg.get("symbol")
     tf = asset_cfg.get("timeframe", "5m")
@@ -53,20 +66,23 @@ def analyze_asset(asset_cfg, global_cfg, lookback=2):
     bars_needed = warmup + lookback + 60
     days = _days_for(bars_needed, _interval_minutes(tf))
 
-    df = fetch_recent(sym, days, interval=tf, exchange=global_cfg.get("exchange", "auto"))
+    df = fetch_recent(sym, days, interval=tf,
+                      exchange=global_cfg.get("exchange", "auto"))
     if df is None or len(df) < warmup + 20:
         return []
 
     score, atr_arr, comps = compute_dog_score(df)
     score = np.asarray(score, dtype=float)
     atr_arr = np.asarray(atr_arr, dtype=float)
-    ind = build_indicator_frame(df, atr_arr, {"indicators": global_cfg.get("indicators", {})})
+    ind = build_indicator_frame(
+        df, atr_arr, {"indicators": global_cfg.get("indicators", {})})
     threshold = float(asset_cfg.get("threshold", 20.0))
     signals_mask = score < threshold
 
     mtf_cfg = asset_cfg.get("mtf_filter", {}) or {}
     htf = asset_cfg.get("htf")
-    ctx = _htf_context(df, htf, threshold) if (htf and mtf_cfg.get("enabled")) else None
+    ctx = _htf_context(df, htf, threshold) \
+        if (htf and mtf_cfg.get("enabled")) else None
     mtf_mode = mtf_cfg.get("mode", "none")
 
     n = len(df)
@@ -75,12 +91,15 @@ def analyze_asset(asset_cfg, global_cfg, lookback=2):
         if not signals_mask[i]:
             continue
         if ctx is not None:
-            if mtf_mode == "score" and not (ctx["valid"][i] and ctx["score"][i] < threshold):
+            if mtf_mode == "score" and not (
+                    ctx["valid"][i] and ctx["score"][i] < threshold):
                 continue
-            if mtf_mode == "trend" and not (ctx["valid"][i] and ctx["trend"][i] == -1):
+            if mtf_mode == "trend" and not (
+                    ctx["valid"][i] and ctx["trend"][i] == -1):
                 continue
             if mtf_mode == "score+trend" and not (
-                ctx["valid"][i] and ctx["score"][i] < threshold and ctx["trend"][i] == -1
+                ctx["valid"][i] and ctx["score"][i] < threshold
+                and ctx["trend"][i] == -1
             ):
                 continue
             if mtf_mode == "score+trend+adx" and not (
@@ -127,7 +146,8 @@ def analyze_asset(asset_cfg, global_cfg, lookback=2):
                 "mode": tr_cfg.get("mode", "activation"),
                 "activation_pct": float(tr_cfg.get("activation_pct", 0.5)),
                 "dist_atr": float(tr_cfg.get("dist_atr", 1.2)),
-                "activation_price": entry * (1.0 - float(tr_cfg.get("activation_pct", 0.5)) / 100.0),
+                "activation_price": entry * (
+                    1.0 - float(tr_cfg.get("activation_pct", 0.5)) / 100.0),
             })
 
         strength = max(0.0, min(1.0, (threshold - score[i]) / max(threshold, 1e-9)))
@@ -206,8 +226,12 @@ def scan_market(config, mode="manual", top_k=None, lookback=2):
     global_cfg = config.get("global", {}) or {}
     signals = []
     errors = []
+    skipped = []
     for sym, acfg in assets.items():
         if not acfg.get("enabled", False):
+            continue
+        if not _is_approved(acfg):
+            skipped.append(sym)
             continue
         acfg2 = dict(acfg)
         acfg2["symbol"] = sym
@@ -218,7 +242,8 @@ def scan_market(config, mode="manual", top_k=None, lookback=2):
 
     signals.sort(key=lambda s: s["score"])
     if mode == "automatic":
-        k = top_k or (global_cfg.get("modes", {}).get("automatic", {}) or {}).get("top_k", 5)
+        k = top_k or (global_cfg.get("modes", {}).get("automatic", {}) or {}).get(
+            "top_k", 5)
         signals = rank_signals(signals, top_k=int(k),
                                max_positions=global_cfg.get("max_positions"))
 
@@ -228,6 +253,7 @@ def scan_market(config, mode="manual", top_k=None, lookback=2):
         "n_signals": len(signals),
         "signals": signals,
         "errors": errors,
+        "skipped_unapproved": skipped,
     }
 
 
@@ -235,6 +261,8 @@ if __name__ == "__main__":
     cfg = load_config()
     out = scan_market(cfg, mode="manual")
     print(f"Señales: {out['n_signals']}")
+    if out.get("skipped_unapproved"):
+        print(f"Activos omitidos (no aprobados): {out['skipped_unapproved']}")
     for s in out["signals"]:
-        print(f"  {s['symbol']} {s['direction']} score={s['score']} conf={s['confidence']} "
-              f"entry={s['entry']} tp={s['tp']} sl={s['sl']}")
+        print(f"  {s['symbol']} {s['direction']} score={s['score']} "
+              f"conf={s['confidence']} entry={s['entry']} tp={s['tp']} sl={s['sl']}")
