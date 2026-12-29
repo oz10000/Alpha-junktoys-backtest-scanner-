@@ -1,0 +1,632 @@
+# SCRAPPY 1 — Documento fundacional
+
+**Nombre oficial:** Scrappy 1  
+**Versión:** 1.0 (post-auditoría)  
+**Estado:** especificación fundacional; implementación parcial en alpha
+
+---
+
+## 0. Prefacio
+
+Este documento **no mejora** el documento anterior. Lo **sustituye**. Cada sección fue reconstruida desde cero a partir de la auditoría crítica que sigue. Las ideas que no sobrevivieron aparecen explícitamente en la sección 1 y desaparecen del resto.
+
+**Regla rectora:** el laboratorio no busca confirmar hipótesis; busca **matarlas** o **promoverlas con evidencia**. Cualquier ambigüedad que permita autoengaño debe eliminarse antes de escribir código.
+
+---
+
+## 1. Auditoría crítica del documento anterior (alpha)
+
+### 1.1 Contradicciones
+
+**C1. El Cero no coincide entre especificación e implementación.**  
+El texto afirmaba "superar simultáneamente a los tres baselines"; el código tenía `primary = "baserate"` y no comparaba contra los otros dos. **Problema:** una hipótesis promovida contra `baserate` podría ser peor que `persistence` y quedar promovida igual. **Corrección:** sección 3.2.
+
+**C2. `ResearchScore` mezcla dimensiones incomparables.**  
+Simplicidad, evidencia, calibración y tamaño muestral se promediaban en un único `overall`. **Problema:** una idea muy simple pero sin evidencia puede superar a una idea compleja con evidencia fuerte. Eso es exactamente lo contrario de lo que queremos. **Corrección:** sección 8.
+
+**C3. "Hipótesis = engine".**  
+El dataclass `Hypothesis` contiene `engine_spec`. Eso hace que cada hipótesis tenga exactamente una implementación. **Problema:** dos implementaciones de la misma hipótesis ("momentum persiste") no pueden compararse, ni puede una hipótesis sobrevivir a la muerte de un engine concreto. **Corrección:** secciones 2 y 4.
+
+### 1.2 Módulos redundantes / responsabilidades mezcladas
+
+**R1. `KnowledgeStore` y `ResearchScore` viven en el mismo archivo.**  
+El score no tiene por qué saber escribir en disco. **Corrección:** `score.py` separado de `knowledge.py`.
+
+**R2. `cero.py` contiene baselines Y tests estadísticos.**  
+`RandomBaseline` y `paired_improvement` no tienen nada en común. **Corrección:** `cero.py` (baselines) y `stats.py` (tests).
+
+**R3. `engines.py` contiene Street Dog + 3 técnicos + registry.**  
+Un engine nuevo obliga a tocar el registry y a leer los otros. **Corrección:** un `engines/` directorio con un archivo por engine y un `registry.py` que solo importa por nombre.
+
+**R4. `lab.py` orquesta y contiene creatividad y literatura como stubs.**  
+Dos módulos futuros viven dentro del orquestador actual. **Corrección:** se declaran como **políticas de plugin** que el loop puede cargar opcionalmente.
+
+### 1.3 Conceptos mal definidos
+
+**D1. "Cero" operativo pero no teórico.**  
+Se define por qué baselines hay que superar, pero no *qué significa* información útil. **Corrección:** sección 3.1.
+
+**D2. "Promising" huérfano.**  
+Una hipótesis `promising` nunca se reevalúa. En la práctica es `discarded` con otro nombre. **Corrección:** sección 10.
+
+**D3. "Información nueva" no operacionalizada.**  
+Filosofía correcta, cero implementación. **Corrección:** sección 5.
+
+**D4. "Aprender" vs "recordar".**  
+El `KnowledgeStore` registra experimentos. No aprende nada sobre sus propias políticas. **Corrección:** sección 7.
+
+### 1.4 Riesgos de autoengaño (researcher degrees of freedom)
+
+**G1. Sin FDR.**  
+Con 6 hipótesis a `p < 0.05`, el número esperado de falsos positivos es 0.3. Con 20 hipótesis es 1. Con 100 hipótesis es 5. **Corrección:** sección 10 (FDR obligatorio en Beta).
+
+**G2. Sin separación entre generación y evaluación.**  
+El alpha siembra hipótesis a mano (bien), pero la arquitectura permite que `CreativityEngine.derive` en Beta mire los resultados antes de proponer, inflando el FDR. **Corrección:** sección 5 (información incremental) y sección 10 (pipeline).
+
+**G3. Bootstrap block size heurístico.**  
+`int(sqrt(n))` es arbitrario. La autocorrelación de retornos decae mucho más lento en muchos activos. **Corrección:** block size por defecto = `max(10, ceil(n^(1/3)))` justificado, y reportado en el experimento.
+
+**G4. Sin walk-forward.**  
+El alpha evalúa sobre toda la serie. Cualquier promoción es ilegítima. **Corrección:** sección 10 (Pipeline Beta).
+
+**G5. Alineación temporal frágil.**  
+`_collect_baseline` reconstruye la alineación en una segunda pasada. Si el engine cambia de convención, la comparación se rompe silenciosamente. **Corrección:** sección 11 (contrato de engine con test unitario obligatorio).
+
+### 1.5 Riesgos de sobreajuste
+
+**O1. `max_order` sin validación cruzada.**  
+El alpha permite `max_order=4` sobre datos cortos. La matriz de transición queda dispersa y la mezcla sobreajusta. **Corrección:** el `n` efectivo por contexto entra en el reporte de experimento; el pipeline rechaza si hay contextos con soporte < umbral.
+
+**O2. ResearchScore premia simplicidad sin distinguir simplicidad justificada de simplicidad perezosa.**  
+Un engine que devuelve siempre `{U:0.33, D:0.33, F:0.33}` es "simple" pero no aporta nada. **Corrección:** el score de simplicidad solo actúa como desempate entre hipótesis con evidencia positiva, nunca como promotor.
+
+**O3. Sin holdout final.**  
+El alpha no reserva datos. En Beta, `60/20/20` con embargo obligatorio. **Corrección:** sección 10.
+
+### 1.6 Qué se elimina
+
+- `ResearchScore` único → se sustituye por **múltiples scores independientes** (sección 8).
+- `Hypothesis.engine_spec` → se sustituye por **`Hypothesis` + `Implementation` separadas** (sección 2).
+- `CreativityEngine` y `LiteratureStub` como stubs internos → se sustituyen por **políticas de plugin** cargables (sección 11).
+- `Promising` con fecha de caducidad infinita → se sustituye por **re-evaluación automática** (sección 10).
+
+### 1.7 Qué sobrevive
+
+- La filosofía del Cero como eje.
+- La independencia entre Street Dog y Technical Engine.
+- El log append-only como fuente de verdad.
+- La persistencia de conocimiento negativo.
+- La separación del pipeline de evaluación estadístico.
+- El bootstrap/permutación pareado sobre log-loss.
+- La simplicidad como propiedad de diseño.
+
+---
+
+## 2. Definiciones formales
+
+Esta sección es **normativa**. Todo el laboratorio debe usar estos términos en este sentido.
+
+**2.1 Hipótesis científica.**  
+Afirmación falsable sobre una propiedad de la serie (o del mercado). Se expresa como:
+
+```
+H = (family, statement, scope)
+```
+
+- `family`: a qué familia científica pertenece (sección 6).
+- `statement`: qué afirma. Ejemplo: *"la dirección de la vela t+1 depende de las últimas k direcciones"*.
+- `scope`: sobre qué universo se afirma (símbolo, temporalidad, régimen).
+
+Una hipótesis **no incluye parámetros**. Los parámetros pertenecen a la implementación.
+
+**2.2 Implementación.**  
+Materialización computacional de una hipótesis con parámetros concretos:
+
+```
+I = (hypothesis_id, engine, params, version)
+```
+
+Una hipótesis puede tener cero, una o muchas implementaciones. El laboratorio evalúa **implementaciones**, no hipótesis. Una hipótesis solo se considera confirmada cuando **al menos dos implementaciones independientes** se separan del Cero con evidencia estable.
+
+**2.3 Algoritmo.**  
+Regla de decisión. En este laboratorio, un algoritmo es una función:
+
+```
+algo : estado_del_mercado -> {nada, long, short, flat}
+```
+
+Es posterior a la predicción. Scrappy 1 **no evalúa algoritmos** en Alpha/Beta. Solo evalúa predicciones. El paso de predicción a algoritmo pertenece a Gamma.
+
+**2.4 Modelo.**  
+Objeto matemático con parámetros estimados a partir de datos (por ejemplo, una cadena de Markov entrenada, un HMM ajustado, una EMA). Un modelo **puede** ser una implementación de una hipótesis, pero no toda implementación requiere un modelo (una regla pura es también una implementación).
+
+**2.5 Engine.**  
+Interfaz computacional uniforme:
+
+```python
+class Engine(Protocol):
+    def observe(self, candle: Candle) -> Observation: ...
+    def reset(self) -> None: ...
+```
+
+`Observation` tiene como mínimo:
+
+```python
+{
+    "prediction":          dict[D, float] | None,   # para t+1, estado hasta t-1
+    "resolved_prediction": dict[D, float] | None,   # la hecha en t-1 para t
+    "actual":              str,                     # U|D|F de t
+}
+```
+
+Un `Engine` **no es** una hipótesis. Es el adaptador entre una implementación y el loop de evaluación.
+
+**2.6 Experimento.**  
+Ejecución concreta de una implementación sobre un dataset concreto, con una configuración concreta, bajo un protocolo de evaluación concreto. Se identifica por un `experiment_id` único y contiene: hash de dataset, hash de configuración, hash de código, hash de implementación, semilla, plataforma, versión del laboratorio, fecha, parámetros completos.
+
+**2.7 Resultado.**  
+Métricas objetivas del experimento: `n`, `log_loss`, `brier`, `hit_rate`, `ci_low`, `ci_high`, `p_value`, `baselines_superados`, `baselines_fallados`.
+
+**2.8 Evidencia.**  
+Resultado **más** su contexto de reproducción (hash, semilla, código) **más** su estado en el protocolo de promoción. Un resultado sin contexto de reproducción no es evidencia.
+
+**2.9 Conocimiento.**  
+Conjunto de hipótesis confirmadas, hipótesis descartadas con razón, conocimiento negativo acumulado, y **metaconocimiento** sobre el propio laboratorio (política de investigación). No es una lista de experimentos: es una **síntesis actualizada** tras cada ciclo.
+
+**2.10 Familia científica.**  
+Clase de hipótesis que comparten supuestos estructurales. Ejemplos: Markov, Momentum, Mean Reversion, Trend Following, Microestructura, Bayesian, State Space, Hidden Markov, Reservoir Computing, Graph, Pattern Mining, Order Flow, Symbolic Regression, Estrategias de eventos. Las familias existen **incluso sin implementaciones**, para que el laboratorio pueda razonar sobre su espacio de exploración.
+
+---
+
+## 3. El Cero (revisado)
+
+### 3.1 Definición
+
+**Cero** = el conjunto de predictores que representan la ausencia de información útil:
+
+```
+Cero = { Random, BaseRate, Persistence }
+```
+
+- **Random:** `{U:1/3, D:1/3, F:1/3}`.
+- **BaseRate:** distribución marginal causal de las direcciones (Dirichlet con `alpha`).
+- **Persistence:** repetición de la última dirección observada con probabilidad `p_persistence` configurable.
+
+**Cero operativo:** una implementación `I` supera al Cero si, sobre la misma alineación temporal, `I` tiene log-loss estrictamente menor que **el mejor de los tres** con significancia estadística.
+
+### 3.2 Resolución de la contradicción (C1)
+
+El error anterior fue comparar contra `baserate` y llamarlo "el Cero". Dos opciones posibles:
+
+**Opción A (rechazada):** exigir superar a los tres individualmente.  
+Problema: si `BaseRate` es bueno pero `Random` es peor, "superar a los tres" es más débil que "superar al mejor". Es una redundancia que oculta el problema real.
+
+**Opción B (adoptada):** superar al **mejor baseline**, con dos matices.
+
+1. **Baseline de referencia = `argmin_{b in Cero} log_loss(b)`** sobre el dataset evaluado. Se reporta cuál es.
+2. **Condición de promoción = `CI_low(improvement vs best_baseline) > 0` AND `p_value < p_threshold` AND `improvement >= min_improvement`.**
+3. Además, se reporta por separado `improvement vs random`, `vs baserate`, `vs persistence`. Si la implementación **pierde** contra alguno de los otros dos, se marca como `fragile`, no como `promoted`.
+
+Esta resolución:
+- Elimina la contradicción.
+- Es más fuerte que "superar a cualquiera".
+- Expone fragilidad (si superas al mejor pero pierdes contra el peor, algo raro está pasando).
+- Es compatible con FDR (un solo p-value de referencia, no tres).
+
+---
+
+## 4. Jerarquía del conocimiento
+
+Se adopta la jerarquía sugerida en la auditoría, formalizada:
+
+```
+Familia científica
+    └── Hipótesis
+            └── Implementación
+                    └── Experimento
+                            └── Resultado
+                                    └── Evidencia
+                                            └── Conocimiento
+```
+
+**Reglas de agregación:**
+
+| Nivel | Se agrega a partir de | Regla |
+|---|---|---|
+| Hipótesis | Implementaciones | Confirmada si ≥ 2 implementaciones independientes se separan del Cero en ≥ 2 datasets |
+| Familia | Hipótesis | Se deprioriza si ≥ 3 hipótesis han fallado sin excepción |
+| Conocimiento | Evidencia | Se materializa en `knowledge/` |
+| Metaconocimiento | Conocimiento | Política de investigación (sección 7) |
+
+**Independencia de implementaciones** significa: parámetros, familias algorítmicas internas y autores distintos. Dos variantes del mismo Street Dog con distinto `max_order` **no** son independientes. Un Street Dog y un HMM sobre la misma discretización **tampoco** (comparten representación). Un Street Dog y una regla momentum **sí**.
+
+**Consecuencia operativa:** ninguna hipótesis se promueve tras un solo experimento. Beta implementa la replicación.
+
+---
+
+## 5. Información incremental
+
+**Definición.** Una implementación `I` aporta **información incremental** sobre el conocimiento actual `K` si:
+
+1. **Separación del Cero:** `I` supera al mejor baseline (sección 3.2).
+2. **Separación del conocimiento existente:** `I` mejora la log-loss de **la mejor predicción combinada** de las implementaciones ya confirmadas, con significancia estadística equivalente.
+
+Formalmente, si `K_promoted` es el conjunto de implementaciones confirmadas, la **predicción de referencia del conocimiento actual** en `t` es la agregación (media o mejor ponderada) de las predicciones de `K_promoted`. Llamamos a esto `P_K(t)`.
+
+`I` es **incremental** si, además de superar al Cero, mejora la log-loss de `P_K(t)` en out-of-sample con `p < p_threshold`.
+
+**Por qué importa.** Sin este concepto, el laboratorio puede promover 50 variantes de EMA que mejora 0.001 cada una sobre la anterior. Cada promoción es "válida" contra el Cero pero no aporta nada al conjunto. Con información incremental, el laboratorio solo promueve lo que **agrega**.
+
+**Implementación Beta.** La predicción agregada `P_K` se construye con un `KnowledgeAggregator` que en Beta es un promedio simple (transparente), y en Gamma un BOA (pesos adaptativos por log-loss). El alpha no evalúa `P_K` porque `K_promoted` está vacío.
+
+---
+
+## 6. Familias científicas
+
+**Taxonomía inicial** (extensible, no necesariamente implementada):
+
+| Familia | Definición mínima | Implementaciones candidatas |
+|---|---|---|
+| `markov` | Dependencia de estados discretos | Street Dog (Markov variable), CTW |
+| `momentum` | Persistencia de dirección/retorno | EMA crossover, ROC, KAMA |
+| `mean_reversion` | Reversión a la media | RSI extremos, Bollinger, z-score |
+| `trend_following` | Régimen de tendencia | Donchian, ADX, Hull |
+| `volatility` | Estructura dependiente de volatilidad | ATR regimes, GARCH |
+| `microstructure` | Flujo de órdenes, liquidez | VWAP, Order Blocks, FVG |
+| `pattern_mining` | Patrones locales | Ichimoku, Wyckoff, Fractals |
+| `state_space` | Estados latentes continuos | Kalman, filtros de partículas |
+| `hidden_markov` | Estados latentes discretos | HMM, HSMM |
+| `bayesian` | Inferencia bayesiana explícita | Bayes online, Bayesian Networks |
+| `reservoir_computing` | Proyecciones aleatorias | Echo State Networks |
+| `symbolic_regression` | Búsqueda de fórmulas | GP symbolic regression |
+| `graph_models` | Relaciones entre activos | Cross-asset Markov |
+| `event_driven` | Eventos exógenos | Noticias, macro |
+| `order_flow` | Flujo de órdenes | OFI, imbalance |
+
+**Uso operativo:**
+
+- Toda hipótesis declara su familia.
+- El laboratorio mantiene un contador de éxito/fracaso por familia.
+- En Beta, `ResearchPolicy` reduce la prioridad de familias con ≥ 3 hipótesis fallidas consecutivas.
+- En Gamma, la familia se usa como variable de diseño en el `CreativityEngine` (se mutan hipótesis **entre** familias, no solo dentro).
+
+**Regla anti-sesgo:** el laboratorio debe garantizar cobertura **mínima por familia**: al menos una hipótesis por familia en el catálogo Beta antes de evaluar capacidad de generalización. Sin esto, el lab se sesga hacia lo que ya sabe implementar.
+
+---
+
+## 7. Knowledge Store (revisado)
+
+### 7.1 Diagnóstico
+
+El `KnowledgeStore` alpha **recuerda**, no **aprende**:
+
+- Guarda hipótesis, experimentos, resultados.
+- No actualiza ninguna política.
+- No prioriza qué explorar.
+- No reduce familias.
+- No decide entre exploración y explotación.
+
+### 7.2 Arquitectura preparada (no implementada en alpha/beta)
+
+Se definen dos capas:
+
+**Capa 1 — Memoria (implementada en alpha).**  
+Persistencia de entidades: `families.json`, `hypotheses.json`, `implementations.json`, `experiments.json`, `confirmed.json`, `discarded.json`, `negative_results.json`. Append-only en cada tipo. Fuente de verdad inmutable para auditoría.
+
+**Capa 2 — Metaconocimiento (interfaz definida, implementación Gamma).**  
+Estructura `ResearchPolicy`:
+
+```python
+class ResearchPolicy(Protocol):
+    def priority(self, family: str) -> float: ...
+    def suggest_next(self, state: LabState) -> list[Candidate]: ...
+    def update(self, family: str, outcome: Outcome) -> None: ...
+    def exploration_rate(self) -> float: ...
+```
+
+Estado interno permitido:
+- `family_priors: dict[family, float]`
+- `family_outcomes: dict[family, list[Outcome]]`
+- `exploration_budget: float` (fracción de experimentos dedicados a familias no probadas)
+- `policy_version: int`
+
+Reglas mínimas:
+
+- **Explotación** = familias con evidencia positiva reciente.
+- **Exploración** = familias sin evaluar o con evidencia negativa acumulada pero < 3 fallos consecutivos.
+- **Deprioritización** = familias con ≥ 3 fallos consecutivos hasta que el presupuesto de exploración las reabra.
+- **Meta-regla:** cada `N` experimentos, `exploration_rate` se revisa; si el lab lleva demasiados fallos consecutivos, se fuerza exploración (evita quedarse atrapado en una familia).
+
+**En alpha/beta:** `ResearchPolicy` no se implementa. El `KnowledgeStore` expone las interfaces necesarias (`family_stats()`), pero el loop usa política `FixedQueue` (cola estática).
+
+---
+
+## 8. Research Score (auditado)
+
+### 8.1 Diagnóstico
+
+Un score único es un error conceptual: mezcla **evidencia** (objetiva, medida) con **simplicidad** (preferencia, no evidencia) y con **tamaño muestral** (condición, no puntuación). Un solo número permite que una idea simple sin evidencia pase a una idea con evidencia fuerte.
+
+### 8.2 Resolución: múltiples scores independientes
+
+Se reemplaza por **siete métricas separadas**, cada una con su semántica:
+
+| Métrica | Tipo | Qué mide |
+|---|---|---|
+| `evidence_strength` | objetiva | `improvement_mean / se(improvement)` — información estadística |
+| `sample_size` | condición | `n` observaciones evaluadas |
+| `calibration` | objetiva | ECE del engine (Beta) |
+| `transfer` | objetiva | log-loss improvement en datasets distintos (Gamma) |
+| `complexity` | preferencia | `n_params` + `n_contexts_observed` |
+| `interpretability` | preferencia | `1 / (1 + n_params)` (aproximación) |
+| `cost` | objetiva | segundos de cómputo por 1000 velas |
+
+**No se agregan.** Se reportan por separado. La promoción (sección 10) usa **condiciones** sobre algunas de ellas, no un promedio:
+
+- `evidence_strength >= min_evidence` **y**
+- `sample_size >= min_n` **y**
+- `calibration <= max_ece` (Beta) **y**
+- `transfer >= min_transfer` (Gamma) **y**
+- `cost <= max_cost` (Gamma, opcional) **y**
+- no ser dominado por ninguna implementación existente en `complexity` sin mejora proporcional en `evidence_strength`
+
+**Simplicidad** solo actúa como **desempate** entre implementaciones con `evidence_strength` comparable (diferencia < 10%). Nunca como promotor.
+
+**Justificación:** las condiciones son **booleanas**, auditables, defendibles. Un único número obliga a justificar ponderaciones que nadie puede defender.
+
+---
+
+## 9. Reproducibilidad y versionado científico
+
+**Regla:** todo resultado debe ser reproducible bit-a-bit dados los hashes registrados.
+
+Cada experimento registra:
+
+| Campo | Cómo se obtiene |
+|---|---|
+| `lab_version` | constante en `config.py` |
+| `code_hash` | SHA-256 de todos los `.py` del paquete |
+| `dataset_hash` | SHA-256 del CSV (o del OHLCV canónico) |
+| `config_hash` | SHA-256 del JSON de `LabConfig` serializado |
+| `implementation_hash` | SHA-256 de `engine_spec` + versión del engine |
+| `python_version` | `sys.version` |
+| `platform` | `platform.platform()` |
+| `random_seed` | semilla raíz de numpy y de Python |
+| `run_timestamp_utc` | ISO 8601 |
+| `dependencies` | `numpy` y stdlib versions |
+
+**Función `reproduce(experiment_id)`** (interfaz definida en alpha, implementada en beta):
+
+```
+1. Cargar experimento.
+2. Verificar code_hash, dataset_hash, config_hash contra el entorno actual.
+3. Si coinciden: re-ejecutar, comparar métricas bit-a-bit.
+4. Si no coinciden: re-ejecutar, reportar drift.
+```
+
+**Regla anti-drift:** ningún experimento se promociona si `reproduce()` reporta drift en las métricas.
+
+**Artefacto de reproducibilidad (Beta):** por cada experimento, `experiments/<id>.json` con todos los campos anteriores + resultado. El `experiment_id` es determinístico: `sha256(dataset_hash || config_hash || implementation_hash || seed)[:16]`. Dos experimentos con la misma firma son **el mismo experimento**, no dos.
+
+---
+
+## 10. Protocolo de promoción (completo)
+
+El pipeline define **etapas** y **condiciones de paso**. En alpha solo `E1` está implementada. Beta implementa hasta `E4`. Gamma hasta `E7`. Delta hasta `E9`. Producción es `E10`.
+
+| Etapa | Nombre | Qué hace | Quién la implementa |
+|---|---|---|---|
+| E1 | Evaluación | log-loss, brier, hit_rate sobre datos; CI bootstrap; permutación; comparación contra Cero | Alpha |
+| E2 | Replicación | mismo experimento con ≥ 2 implementaciones independientes de la hipótesis | Beta |
+| E3 | FDR | Benjamini-Hochberg sobre todos los p-values del ciclo | Beta |
+| E4 | Walk-forward | 60/20/20 temporal con embargo = `lookback` | Beta |
+| E5 | Bootstrap jerárquico | bootstrap por bloques con block size justificado | Beta |
+| E6 | Monte Carlo de cartera | simulación de la decisión con costes, sin usar el modelo para simular | Gamma |
+| E7 | Stress test | escenarios: permutación de retornos, series sintéticas, épocas distintas | Gamma |
+| E8 | Cross-asset | transferencia entre activos del mismo timeframe | Gamma |
+| E9 | Cross-exchange | validación en datos de otro exchange | Delta |
+| E10 | Live demo | paper trading con datos en tiempo real | Delta |
+
+**Condición de promoción a `confirmed`:** pasar `E1` + `E2` + `E3` + `E4`.
+
+**Condición de promoción a `production`:** pasar `E1..E10`.
+
+**Regla de caducidad:** toda hipótesis `promising` se re-evalúa cada `N` ciclos o cuando el dataset crece en ≥ 20%. Si tras `M` re-evaluaciones sigue borderline, se descarta. Sin esta regla, `promising` es un vertedero.
+
+**Estados formales:**
+
+```
+proposed
+  └── evaluated (E1 hecho)
+        ├── discarded (falla E1)
+        ├── promising (E1 borderline)
+        │     └── re-evaluated (tras más datos)
+        │           ├── promoted (pasa E1-E4)
+        │           └── discarded
+        └── promoted (pasa E1-E4)
+              └── replicated (pasa E2-E4 con implementación independiente)
+                    └── robust (pasa E5-E7)
+                          └── transferable (pasa E8-E9)
+                                └── production (pasa E10)
+```
+
+**Ninguna hipótesis llega a `production` sin pasar por `replicated`.**
+
+---
+
+## 11. Arquitectura de módulos (revisada)
+
+### 11.1 Módulos y responsabilidades
+
+| Módulo | Responsabilidad única | NO hace |
+|---|---|---|
+| `config.py` | Parámetros y rutas | No lee datos, no calcula |
+| `cero.py` | Baselines del Cero | No hace tests, no decide |
+| `stats.py` | Bootstrap, permutación, CI, FDR | No conoce engines |
+| `engines/` (directorio) | Implementaciones | No conoce el Cero, no decide |
+| `engines/registry.py` | Carga de engines por nombre | No valida semántica |
+| `hypotheses.py` | Definición de `Hypothesis`, `Implementation` | No ejecuta |
+| `families.py` | Taxonomía y contadores | No implementa |
+| `knowledge.py` | Persistencia append-only | No decide |
+| `score.py` | Múltiples scores | No agrega |
+| `promotion.py` | Pipeline de promoción | No persiste |
+| `reproducibility.py` | Hashes y reproducción | No ejecuta experimentos |
+| `policies.py` | Interfaz `ResearchPolicy` + `FixedQueue` alpha | No implementa BOA |
+| `lab.py` | Orquestación | No implementa lógica de dominio |
+| `runner.py` | CLI | No contiene lógica de dominio |
+
+**Total alpha: 11 archivos de código + 1 directorio de engines.**  
+Justificación: cada archivo tiene **una responsabilidad** y puede eliminarse sin romper los demás (excepto los que dependen explícitamente de él). El anterior tenía 6 archivos pero `knowledge.py` hacía dos cosas, `cero.py` hacía dos cosas, `engines.py` hacía cuatro. **La reducción de archivos a costa de responsabilidad mezclada es sobreingeniería disfrazada.**
+
+### 11.2 Interfaces formales
+
+```python
+# Contrato de Engine
+class Observation(TypedDict):
+    prediction: dict[str, float] | None
+    resolved_prediction: dict[str, float] | None
+    actual: Literal["U", "D", "F"]
+
+class Engine(Protocol):
+    name: str
+    def observe(self, candle: dict) -> Observation: ...
+    def reset(self) -> None: ...
+```
+
+**Convención temporal (obligatoria, testeada):**
+
+- La predicción para la vela `t` se emite en `observe(candle_t)` y se resuelve en `observe(candle_{t+1})`.
+- `observe(candle_t)` recibe solo información hasta `t` inclusive.
+- `resolved_prediction` corresponde a la predicción hecha en `t-1` para `t`.
+- `actual` es `direction(candle_t)`.
+
+**Test unitario obligatorio:** para cada engine, un test verifica que `prediction` en `observe(candle_t)` no depende de `candle_{t+1..}`. Se implementa permutando los futuros y verificando igualdad.
+
+```python
+# Contrato de Baseline (Cero)
+class Baseline(Protocol):
+    name: str
+    def predict(self, candle: dict) -> dict[str, float] | None: ...
+    def update(self, actual: str) -> None: ...
+```
+
+Mismo contrato temporal.
+
+```python
+# Contrato de ResearchPolicy
+class ResearchPolicy(Protocol):
+    def priority(self, family: str) -> float: ...
+    def suggest_next(self, state: LabState) -> list[Candidate]: ...
+    def update(self, family: str, outcome: Outcome) -> None: ...
+```
+
+### 11.3 Flujo de datos
+
+```
+CSV
+ │
+ ▼
+runner.load_candles()
+ │
+ ▼
+Lab(cfg, candles)
+ │
+ ├── KnowledgeStore(cfg.knowledge_dir)
+ ├── Policy = FixedQueue(alpha) | dynamic(beta+)
+ ├── Promotion(cfg)
+ ├── Cero = {Random, BaseRate, Persistence}
+ └── loop:
+       candidate = policy.suggest_next()
+       implementation = build_engine(candidate.engine_spec)
+       experiment = Experiment(
+           dataset_hash, config_hash, code_hash,
+           implementation_hash, seed, ...
+       )
+       result = evaluate(implementation, experiment, candles)
+       evidence = build_evidence(result, experiment)
+       outcome = promotion.decide(evidence)
+       knowledge.record(outcome)
+       policy.update(candidate.family, outcome)
+```
+
+### 11.4 Ciclo por vela (idéntico al alpha)
+
+Sin cambios: `observe` → resolver pendiente → predecir → baselines → métricas → log → persistencia. Ver alpha para el detalle.
+
+---
+
+## 12. Roadmap
+
+| Fase | Objetivo científico | Entregable | Criterio de salida |
+|---|---|---|---|
+| **Alpha** | Probar el Cero y la arquitectura mínima | 6 hipótesis semilla × 4 engines evaluadas; `alpha_report.json` | Al menos 1 hipótesis descartada con razón documentada, y al menos 1 baseline (baserate) superado en algún dataset |
+| **Beta** | Añadir protocolo científico | Replicación (E2), FDR (E3), walk-forward (E4), bootstrap bloque (E5), reproducibilidad (`reproduce()`) | Ninguna promoción sin `reproduce()` sin drift y sin FDR aplicado |
+| **Gamma** | Añadir familias y transferencia | `families.py` operativo, cobertura mínima por familia, cross-asset (E8), stress (E7), MC (E6), calibración (ECE) | Al menos 3 familias evaluadas; transferencia cross-asset reportada |
+| **Delta** | Escalar a producción | Cross-exchange (E9), live demo (E10), `ResearchPolicy` dinámico | Un modelo sobrevive el pipeline completo hasta E10 |
+| **Producción** | Operación continua | Loop perpetuo con política adaptativa, monitoreo de drift | El lab opera sin intervención humana por ≥ 1 ciclo de re-evaluación |
+
+**Regla anti-skip:** no se puede avanzar de fase sin cumplir el criterio de salida de la anterior. Alpha no puede "pasar a Beta" si no hay al menos una hipótesis descartada documentada — porque sin descarte no hay evidencia de que el lab **puede matar hipótesis**.
+
+---
+
+## 13. Evolución del paradigma de Scrappy 1
+
+**Punto de partida (documento inicial).** Un motor de trading con motor probabilístico y motor técnico. Objetivo: "complementar o superar el análisis técnico".
+
+**Problema 1 — ¿Qué es "superar"?**  
+La primera iteración (Iteración 0) propuso baselines y tests. Correcto, pero incompleto: no había definición de qué se considera separación del azar. La Iteración 1 introdujo el `Cero` operativo.
+
+**Problema 2 — ¿Dónde se acaba el algoritmo y empieza la ciencia?**  
+Iteración 1 diseñó un prototipo de 4 archivos. Funcionaba, pero mezclaba responsabilidades: `street_dog.py` codificaba, entrenaba y persistía. La auditoría DAPS mostró que un solo archivo con tres responsabilidades es un error de diseño, aunque parezca simple.
+
+**Problema 3 — ¿El Technical Engine es referencia o investigador?**  
+El documento inicial lo trataba como referencia. La propuesta de Technical investigador lo convirtió en objeto de estudio. La auditoría detectó que dos motores no pueden compartir estado sin acoplarse. Se mantuvieron desacoplados; Technical evoluciona solo con `sd_public`.
+
+**Problema 4 — ¿Es un algoritmo o un laboratorio?**  
+El feedback del usuario lo dejó claro: el objetivo no es un algoritmo, es una **fábrica de algoritmos**. Eso cambió el vocabulario: hipótesis, familia, implementación, experimento, evidencia, conocimiento. El alpha lo intentó pero dejó ambigüedades.
+
+**Problema 5 — ¿Qué significa "información nueva"?**  
+El alpha definió `promoting` como "supera el Cero". La auditoría detectó que eso permite 50 variantes de EMA sin aportar nada al conocimiento. Se introdujo **información incremental** (sección 5): superar el Cero **y** la predicción agregada del conocimiento confirmado.
+
+**Problema 6 — ¿Qué es una hipótesis?**  
+El alpha las equiparaba a engines. La auditoría separó `Hypothesis` de `Implementation`. Ahora "momentum persiste" es una hipótesis; EMA crossover, ROC, KAMA son implementaciones. Una hipótesis se promueve cuando **dos implementaciones independientes** la sostienen.
+
+**Problema 7 — ¿El lab aprende o recuerda?**  
+El alpha recordaba. La auditoría introdujo `ResearchPolicy` como capa separada del `KnowledgeStore`. Alpha/Beta usan `FixedQueue`. Gamma implementa política dinámica.
+
+**Problema 8 — ¿Reproducible?**  
+El alpha tenía seeds. La auditoría exige hashes de dataset, config, código, implementación, y `reproduce()`. Sin reproducibilidad, la evidencia no es evidencia.
+
+**Resultado:** Scrappy 1 es un laboratorio autónomo cuyo objetivo no es producir un algoritmo sino **acumular conocimiento científico reproducible** sobre la predictibilidad de series financieras, medido como separación del Cero y aportación incremental al conocimiento existente.
+
+---
+
+## 14. Autocrítica final
+
+**Contradicciones residuales.** La sección 5 define información incremental en términos de `P_K` (predicción agregada). Gamma tendrá que decidir cómo se agrega `P_K` (BOA vs promedio) — decisión que no se puede justificar antes de tener datos. Se deja como parámetro de política, no de arquitectura.
+
+**Módulos que podrían fusionarse.** `cero.py` y `stats.py` podrían coexistir en un archivo sin violar responsabilidad (ambos son "evaluación estadística"). Se mantienen separados porque `cero.py` es una abstracción (baseline) y `stats.py` es un conjunto de funciones puras. Si en Beta resulta que `cero.py` nunca crece, se fusionan.
+
+**Módulos que podrían dividirse.** `engines/street_dog.py` contiene `CausalEncoder`, `OrderExpert`, `VariableOrderMarkov`. Son tres responsabilidades. En Beta se dividen en tres archivos si el engine crece. En alpha se mantienen juntos porque son co-dependientes y el coste de dividir supera el beneficio.
+
+**Concepto que falta y no se resuelve aquí.** La noción de **"utilidad"** (sección 2.3). Scrappy 1 evalúa **predicciones**, no **decisiones**. Un predictor con log-loss baja puede no traducirse en utilidad si las decisiones no se modelan. Eso pertenece a Gamma (motor de decisión). Se documenta como limitación, no se resuelve en alpha/beta.
+
+**Hipótesis no demostradas del propio documento.** 
+- Que el bootstrap por bloques es suficiente para la autocorrelación financiera. (Falso en muchos casos; se necesita block size adaptativo, que se implementa en Beta.)
+- Que `min_improvement = 0.005` es un umbral razonable. (Es un placeholder. Beta debe calibrarlo con datos reales.)
+- Que "superar al mejor baseline" es equivalente a "superar al Cero". (En la práctica sí, pero si el mejor baseline cambia según el dataset, la promoción depende del dataset. Documentado.)
+
+**Riesgos de autoengaño residuales.**
+- El lab puede sesgarse hacia familias fáciles de implementar. Mitigación: cobertura mínima por familia (sección 6).
+- El lab puede sobreajustar la política (sección 7.2) a los datos recientes. Mitigación: `exploration_rate` obligatorio, nunca cero.
+- El lab puede declarar "conocimiento" demasiado pronto. Mitigación: `replicated` exige dos implementaciones independientes.
+
+**Lo que este documento no promete.** Rentabilidad. No hay ningún modelo ejecutado. No hay backtest. No hay resultados. Scrappy 1 es una especificación. El primer resultado empírico se emite cuando Beta ejecute P01 con datos reales.
+
+**Qué falta para Beta.** (1) `reproducibility.py` implementado. (2) FDR sobre p-values. (3) Walk-forward con embargo. (4) `families.py` con taxonomía operativa. (5) `score.py` con siete métricas separadas. (6) `promotion.py` con estados formales. (7) `implementations.json` (separación hipótesis/implementación). (8) Tests unitarios de alineación temporal por engine.
+
+**Qué falta para Gamma.** (1) `ResearchPolicy` dinámico. (2) `KnowledgeAggregator` para `P_K`. (3) Cross-asset. (4) Calibración ECE. (5) Stress test. (6) Monte Carlo de cartera.
+
+**Qué falta para Delta.** Cross-exchange. Live demo. Producción.
+
+El árbol permanece abierto. Ninguna conclusión empírica es posible sin datos. La primera promoción real —si existe— solo puede emitirse tras Beta con OHLCV reales, walk-forward honesto, FDR aplicado y reproducibilidad verificada.

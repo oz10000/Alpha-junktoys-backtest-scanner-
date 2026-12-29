@@ -1,0 +1,1660 @@
+# SCRAPPY 1 — Auditoría del Resumen Ejecutivo
+
+**Veredicto:** el resumen es útil como **documento de comunicación**, no como **documento de especificación**. Puede circular hacia afuera. No puede reemplazar al documento fundacional. Varias afirmaciones sobregiran el estado real del proyecto (alpha) y omiten los conceptos que la auditoría anterior acababa de introducir. Si se publica tal cual, el laboratorio se autoengaña en la primera página.
+
+**Calificación:** 7,1/10 como comunicación · 5,8/10 como especificación.
+
+---
+
+## 1. Lo que sobrevive intacto
+
+- La pregunta central: *«¿Existe información nueva, reproducible y estadísticamente demostrable?»* — es exactamente la unidad de investigación definida en la sección 2.9 del documento fundacional.
+- La inversión de lógica: *pregunta → hipótesis → destruir → sobrevive lo que aporta*. Correcta.
+- El Cero como eje metodológico. Correcto en espíritu.
+- El conocimiento negativo como información. Correcto.
+- La negativa explícita a prometer rentabilidad. Correcto y valioso.
+- El posicionamiento: *no es un bot, no es un indicador, no es una caja negra*. Correcto.
+
+---
+
+## 2. Sobregiros (afirman más de lo que el proyecto puede sostener hoy)
+
+**S1. «Motor de investigación autónomo — generación de hipótesis, evaluación automática».**
+En alpha/beta la cola de hipótesis es `FixedQueue` (sección 7.2 y 11 del documento fundacional). No hay generación automática. La `ResearchPolicy` dinámica es Gamma. El resumen presenta como característica lo que es un objetivo de fase. **Corrección:** «evaluación automática bajo protocolo científico; generación automática de hipótesis en Gamma».
+
+**S2. «Reproducibilidad completa» con lista de hashes.**
+`reproducibility.py` está definido en alpha e implementado en beta (sección 9 y 12). El resumen lo presenta como capacidad operativa. **Corrección:** «reproducibilidad por diseño; implementación verificada en beta».
+
+**S3. «Una idea solo avanza si demuestra una separación estadística reproducible».**
+El documento fundacional resolvió (sección 3.2) que la condición es superar al **mejor** baseline con CI y permutación, **más** condición de fragilidad contra los otros dos, **más** FDR, **más** replicación por dos implementaciones independientes, **más** walk-forward. El resumen colapsa todo eso en «separación estadística reproducible». **Corrección:** enumerar las condiciones reales o remitir al documento fundacional.
+
+**S4. «Cada modelo es tratado como una hipótesis científica independiente».**
+Esto es **exactamente** la confusión que la auditoría eliminó (sección 1.3, C3; sección 2). Un modelo es una **implementación**; una hipótesis puede tener varias implementaciones. El resumen reincide en el error. **Corrección:** «cada modelo es una implementación de una hipótesis; una hipótesis se confirma cuando ≥ 2 implementaciones independientes se separan del Cero».
+
+**S5. «Memoria científica — registra qué funcionó, qué falló, por qué falló, bajo qué condiciones...».**
+Alpha registra. No aprende. La distinción memoria vs aprendizaje (sección 7.1) es central. El resumen borra la distinción. **Corrección:** «memoria científica persistente en alpha; política de investigación adaptativa en Gamma».
+
+**S6. «Aplicaciones posibles: medicina, bioinformática, clima, ciberseguridad, física, química, biología, astronomía».**
+El documento fundacional es explícito: Scrappy 1 evalúa **predicciones sobre secuencias**, y la traducción predicción→decisión pertenece a Gamma (sección 14, «concepto que falta»). Cada dominio tiene problemas propios que el resumen no menciona: data leakage, confounders, no estacionariedad, definición de etiqueta, validación regulatoria. Presentar siete dominios sin esas advertencias es **sobreventa**. **Corrección:** listar dominios como *potencialmente aplicables bajo las mismas condiciones metodológicas*, con un párrafo obligatorio de caveats por dominio, o eliminar el apartado.
+
+---
+
+## 3. Omisiones graves (conceptos que la auditoría acababa de introducir y el resumen no menciona)
+
+**O1. Información incremental (sección 5 del fundacional).**
+Ausente. Sin este concepto, el resumen no puede explicar por qué el lab no promueve 50 variantes de EMA que mejoran 0.001 cada una. Es el concepto que diferencia «superar el Cero» de «aportar algo al conocimiento». **Debe aparecer en la sección 0.3 y en el flujo Idea→Conocimiento.**
+
+**O2. Separación Hipótesis / Implementación / Experimento / Evidencia / Conocimiento (sección 2).**
+El resumen las usa como sinónimos. Son niveles distintos con reglas de agregación distintas. **Debe aparecer un párrafo explícito o una tabla.**
+
+**O3. Pipeline de promoción E1–E10 (sección 10).**
+El resumen dice «una idea solo avanza si...» y no enumera etapas. Sin pipeline, «avanzar» no es auditable. **Debe aparecer al menos la tabla resumida E1–E4 (Beta) y mencionar E5–E10.**
+
+**O4. FDR, replicación, walk-forward, embargo.**
+Ninguno aparece. Son las condiciones que hacen que el laboratorio sea científico y no un backtest con suerte. **Debe aparecer una línea: «ninguna promoción sin FDR, replicación por dos implementaciones independientes y walk-forward con embargo».**
+
+**O5. Familias científicas y cobertura mínima (sección 6).**
+El resumen habla de «familias de modelos» pero no define la taxonomía ni la regla anti-sesgo (≥ 1 hipótesis por familia antes de evaluar generalización). **Debe aparecer.**
+
+**O6. Distinción Cero vs mejor baseline vs fragilidad (sección 3.2).**
+El resumen dice «compara contra azar, frecuencia, persistencia» como si fueran tres comparaciones independientes. El documento fundacional resolvió que se compara contra el **mejor** y se reporta fragilidad contra los otros. **Debe corregirse.**
+
+**O7. Límite explícito: predicción ≠ utilidad (sección 14).**
+El resumen no lo menciona. Es la limitación más importante del proyecto en su estado actual: Scrappy 1 evalúa predicciones, no decisiones. Un predictor con buena log-loss puede no traducirse en utilidad si las decisiones no se modelan. **Debe aparecer en 0.5 (Posicionamiento) o en una sección de límites.**
+
+---
+
+## 4. Riesgos de autoengaño que el resumen introduce
+
+**R1. El flujo «Idea → Hipótesis falsable → Implementación → Experimento → Evidencia → Conocimiento» se lee como lineal y automático.**
+En la práctica hay fracasos, re-evaluaciones, hipótesis `promising` que caducan, familias que se depriorizan. El diagrama lineal **oculta el ciclo**. **Corrección:** añadir el retorno «si falla → discarded → negative_results → policy.update → siguiente candidato».
+
+**R2. «El laboratorio no busca confirmar ideas favoritas».**
+Cierto en diseño. Falso en práctica si la cola de hipótesis la siembra un humano (alpha/beta). El sesgo del investigador entra por la cola. **Corrección:** reconocer que la cobertura por familia y la política de exploración son las mitigaciones; sin ellas, el lab hereda el sesgo de quien siembra.
+
+**R3. «Su valor está en reducir millones de caminos posibles...».**
+El lab reduce caminos **que él mismo puede formular**. No es un buscador universal. **Corrección:** «reducir el espacio de hipótesis que el lab puede formular y evaluar».
+
+**R4. La lista de siete aplicaciones crea expectativa de producto.**
+Un lector externo leerá «aplicable a medicina, clima, ciberseguridad» y asumirá que el lab está listo para esos dominios. No lo está. **Corrección:** renombrar a «Dominios potencialmente aplicables (requieren adaptación metodológica)» y añadir un caveat por dominio: qué cambia (etiqueta, leakage, validación, regulación).
+
+---
+
+## 5. Correcciones concretas por sección
+
+### 5.1 Sección 0.3 — Motor de investigación autónomo
+
+Reescribir:
+
+> **Motor de investigación bajo protocolo científico**
+> Scrappy 1 evalúa implementaciones de hipótesis bajo un protocolo común: alineación temporal causal, comparación contra el Cero, tests de bootstrap y permutación, registro reproducible. La generación automática de hipótesis (política adaptativa) es objetivo de Gamma; en alpha/beta la cola es fija y auditada.
+
+### 5.2 Sección 0.3 — Sistema Cero
+
+Reescribir:
+
+> **Sistema Cero**
+> El Cero es el conjunto {Random, BaseRate, Persistence}. Una implementación se considera separada del Cero si supera al **mejor** de los tres con IC bootstrap favorable, `p < p_threshold` y mejora ≥ `min_improvement`, y no pierde contra los otros dos (condición de fragilidad). Además debe aportar **información incremental** sobre la predicción agregada del conocimiento ya confirmado.
+
+### 5.3 Sección 0.3 — Memoria científica
+
+Reescribir:
+
+> **Memoria científica (alpha) y aprendizaje científico (Gamma)**
+> Alpha: persistencia append-only de hipótesis, implementaciones, experimentos, resultados, confirmados, descartados y conocimiento negativo. Beta añade reproducibilidad verificada. Gamma añade `ResearchPolicy`: prioridades por familia, exploración vs explotación, deprioritización automática de familias con ≥ 3 fallos consecutivos.
+
+### 5.4 Sección 0.3 — Reproducibilidad
+
+Reescribir:
+
+> **Reproducibilidad por diseño**
+> Cada experimento registra hashes de dataset, configuración, código e implementación, semilla, plataforma, versión del lab y fecha. `reproduce(experiment_id)` verifica bit-a-bit en Beta. Ninguna promoción sin `reproduce()` sin drift.
+
+### 5.5 Sección 0.3 — Añadir «Información incremental»
+
+Nuevo párrafo obligatorio:
+
+> **Información incremental**
+> Superar el Cero no es suficiente. Una implementación debe además mejorar la predicción agregada de las implementaciones ya confirmadas, con significancia estadística. Sin este criterio, el lab promovería infinitas variantes que mejoran 0.001 cada una sin aportar conocimiento nuevo.
+
+### 5.6 Sección 0.4 — Aplicaciones
+
+Reescribir el encabezado:
+
+> **Dominios potencialmente aplicables (requieren adaptación metodológica)**
+> Scrappy 1 evalúa predicciones sobre secuencias. La traducción predicción→decisión pertenece a Gamma y no está implementada. Cada dominio requiere definir: etiqueta, horizonte, mecanismo de leakage, fuentes de no estacionariedad, protocolo de validación externa y, cuando aplique, requisitos regulatorios.
+
+Añadir al final de la sección 0.4:
+
+> **Caveat por dominio (obligatorio)**
+> - Financiero: no estacionariedad, costes, régimen, supervivencia.
+> - Empresarial: confounders, cambios de proceso, privacidad.
+> - Industrial: etiqueta de falla rara, censura, deriva de sensores.
+> - Medicina: validación clínica obligatoria, leakage por paciente, regulatorio. Scrappy 1 no sustituye validación clínica.
+> - Clima: escalas temporales largas, datos escasos, causalidad difícil.
+> - Ciberseguridad: adversarial, no estacionario, etiquetas costosas.
+> - Ciencia general: cada dominio tiene su propio estándar de evidencia; Scrappy 1 no lo reemplaza.
+
+### 5.7 Sección 0.5 — Posicionamiento
+
+Añadir:
+
+> **Scrappy 1 no es un oráculo de utilidad.** Evalúa predicciones. La conversión a decisiones (algoritmo, sizing, costes, riesgo) pertenece a Gamma y no está implementada.
+
+### 5.8 Sección 0.6 — Visión futura
+
+Añadir:
+
+> **Límite de la visión:** «explorar múltiples disciplinas» requiere adaptar el protocolo a cada dominio. La visión es de arquitectura, no de resultado. Ningún dominio está validado hasta que pase E1–E10 en su propio contexto.
+
+---
+
+## 6. Sección que falta: «Estado real vs estado aspiracional»
+
+El resumen no distingue qué está implementado, qué está diseñado y qué es aspiración. Sin esa tabla, cualquier lector externo (o el propio equipo en seis meses) confundirá el roadmap con el producto. **Añadir al final:**
+
+| Capacidad | Alpha | Beta | Gamma | Delta | Producción |
+|---|---|---|---|---|---|
+| Cero (3 baselines) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Evaluación log-loss/Brier/IC/permutación | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Memoria científica append-only | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Reproducibilidad verificada | — | ✅ | ✅ | ✅ | ✅ |
+| Replicación por 2 implementaciones | — | ✅ | ✅ | ✅ | ✅ |
+| FDR | — | ✅ | ✅ | ✅ | ✅ |
+| Walk-forward con embargo | — | ✅ | ✅ | ✅ | ✅ |
+| Información incremental | — | — | ✅ | ✅ | ✅ |
+| ResearchPolicy dinámica | — | — | ✅ | ✅ | ✅ |
+| Cross-asset | — | — | ✅ | ✅ | ✅ |
+| Calibración (ECE) | — | — | ✅ | ✅ | ✅ |
+| Stress / Monte Carlo cartera | — | — | ✅ | ✅ | ✅ |
+| Cross-exchange | — | — | — | ✅ | ✅ |
+| Live demo | — | — | — | ✅ | ✅ |
+| Generación automática de hipótesis | — | — | ✅ | ✅ | ✅ |
+| Decisión / utilidad | — | — | — | — | ✅ |
+
+**Regla:** este resumen ejecutivo **no puede publicarse sin esta tabla**. Sin ella, el documento miente por omisión.
+
+---
+
+## 7. Frase final que el resumen debería incorporar
+
+> «Scrappy 1 no promete descubrimientos. Promete que cualquier descubrimiento que produzca será reproducible, falsable y separado del Cero. Si no hay descubrimientos, el laboratorio habrá producido conocimiento negativo verificable — que es, en sí mismo, un resultado científico.»
+
+Es la única formulación que mantiene la promesa a la altura de la evidencia disponible. Todo lo demás es marketing.
+
+---
+
+## 8. Próxima acción concreta
+
+Antes de publicar el resumen:
+
+1. Incorporar las 8 correcciones de la sección 5.
+2. Añadir la tabla estado-real vs aspiracional (sección 6).
+3. Añadir el caveat por dominio (sección 5.6).
+4. Añadir una línea de «Información incremental» en 0.3.
+5. Añadir «predicción ≠ utilidad» en 0.5.
+6. Revisar que ninguna frase use «genera hipótesis», «aprende», «reproduce» o «compara contra el Cero» sin el calificador de fase.
+
+Cuando esas seis correcciones estén aplicadas, el resumen puede publicarse como **documento de comunicación externa** — nunca como **especificación**. La especificación sigue siendo el documento fundacional SCRAPPY 1 v1.0.
+
+Sí. La idea central que aparece de todo este diseño es que Scrappy 1 podría convertirse en un sistema para medir si un detector/predictor tiene información real superior al azar, pero con una precisión conceptual importante:
+
+No mide simplemente "si predice el precio mejor que una moneda". Mide si una hipótesis predictiva implementada como modelo aporta información incremental reproducible por encima de un conjunto de referencias mínimas (el Cero).
+
+En términos de trading:
+
+Un detector A dice:
+
+> "Cuando ocurre este patrón, el precio tiene una probabilidad distinta de la esperada de moverse X en los próximos N minutos".
+
+
+
+Scrappy 1 no pregunta:
+
+> "¿Gana dinero?"
+
+
+
+Pregunta primero:
+
+> "¿Este detector contiene información que no estaba disponible en Random, frecuencia histórica o persistencia?"
+
+
+
+Eso es una capa anterior al trading.
+
+La arquitectura sería algo así:
+
+DATOS
+  ↓
+HIPÓTESIS
+  ↓
+IMPLEMENTACIÓN DEL DETECTOR
+  ↓
+PREDICCIÓN
+  ↓
+COMPARACIÓN CONTRA CERO
+(Random / BaseRate / Persistence)
+  ↓
+TEST ESTADÍSTICO
+  ↓
+REPLICACIÓN
+  ↓
+INFORMACIÓN INCREMENTAL
+  ↓
+CONOCIMIENTO CONFIRMADO
+
+Entonces sí: podría responder preguntas como:
+
+- ¿Este indicador realmente detecta algo?
+- ¿Este modelo tiene señal o solamente ajustó ruido?
+- ¿Este patrón tiene capacidad predictiva fuera de muestra?
+- ¿Este detector agrega información respecto a otros detectores?
+- ¿Dos algoritmos diferentes están descubriendo la misma propiedad?
+- ¿Una nueva idea mejora el conocimiento acumulado o solamente cambia parámetros?
+
+La diferencia con un backtester tradicional es enorme.
+
+Un backtester normal dice:
+
+> "Probé EMA 20/50 y ganó 15%."
+
+
+
+Scrappy 1 diría:
+
+> "La hipótesis de tendencia basada en EMA aporta X bits de información adicional respecto al baseline, con intervalo de confianza, después de corrección por múltiples pruebas, replicación independiente y validación temporal."
+
+
+
+Ese cambio es fundamental.
+
+
+---
+
+El punto interesante de tu pregunta es la relación con detectar el mejor predictor.
+
+Scrappy 1 no sería exactamente un "predictor universal". Sería más parecido a un laboratorio de evolución de predictores.
+
+Ejemplo:
+
+Supongamos que tienes:
+
+- Detector A: RSI extremo.
+- Detector B: EMA cruzada.
+- Detector C: volumen anómalo.
+- Detector D: una red neuronal.
+- Detector E: una fórmula nueva.
+
+Scrappy 1 puede determinar:
+
+Cero:
+Random          50.0%
+Persistencia    52.1%
+Base rate       51.3%
+
+Detector A      52.4%  ❌ no significativo
+Detector B      53.0%  ❌ fragilidad alta
+Detector C      57.2%  ✅ posible señal
+Detector D      55.5%  ❌ sobreajuste
+Detector E      61.0%  ✅ candidato
+
+Luego pregunta:
+
+¿Detector E realmente descubrió algo nuevo?
+
+Porque puede ocurrir:
+
+- E supera al azar.
+- Pero E solamente redescubre C.
+
+Entonces no es conocimiento nuevo.
+
+Ahí entra lo que la auditoría llama información incremental.
+
+
+---
+
+Para mí, la parte más potente del concepto no es el trading. Es esta:
+
+> El Cero funciona como una constante de no diferenciación.
+
+
+
+Todo algoritmo comienza siendo sospechoso.
+
+El sistema intenta demostrar:
+
+"Esto no es solamente otra forma matemática de describir ruido".
+
+Esa es una idea bastante profunda.
+
+
+---
+
+El punto donde la auditoría de DeepSeek es correcta es que hay que separar:
+
+Modelo ≠ Hipótesis
+
+Modelo = una implementación
+
+Hipótesis = una afirmación sobre el mundo
+
+Ejemplo:
+
+Hipótesis:
+
+> "Los movimientos extremos de corto plazo tienen reversión parcial."
+
+
+
+Implementaciones:
+
+- RSI.
+- Z-score.
+- Bollinger.
+- Machine learning.
+- Red neuronal.
+- Fórmula propia.
+
+Si cinco modelos prueban la misma hipótesis, no tienes cinco descubrimientos. Tienes un descubrimiento con cinco implementaciones.
+
+
+---
+
+Sobre pedirle a DeepSeek que compare ambos textos: me parece una excelente prueba porque hay una tensión conceptual interesante.
+
+El prompt debería obligarlo a responder:
+
+1. ¿Por qué la auditoría critica afirmaciones que conceptualmente forman parte del mismo sistema?
+2. ¿Qué diferencia hay entre una visión arquitectónica y una capacidad implementada?
+3. ¿Qué partes son filosofía del laboratorio y cuáles son roadmap?
+4. ¿La auditoría está corrigiendo sobreventa o está limitando innecesariamente la visión?
+5. ¿Dónde está la frontera entre "promesa del sistema" y "estado actual"?
+
+Te dejo un prompt listo:
+
+
+---
+
+Quiero que audites la relación entre el documento fundacional de SCRAPPY 1 y la auditoría del resumen ejecutivo.
+
+Ambos textos forman parte del mismo concepto general. La auditoría critica varias frases del resumen por considerarlas adelantadas respecto al estado alpha/beta, pero muchas de esas frases representan la visión arquitectónica completa del sistema.
+
+Analiza profundamente:
+
+1. ¿Por qué existe una divergencia entre ambos documentos si ambos pertenecen al mismo marco conceptual?
+
+2. Determina qué críticas son correcciones legítimas de precisión científica y cuáles podrían ser una interpretación demasiado restrictiva que confunde visión futura con implementación actual.
+
+3. Separa claramente:
+- filosofía del sistema,
+- arquitectura diseñada,
+- capacidades actualmente implementadas,
+- roadmap futuro.
+
+4. Evalúa si SCRAPPY 1 realmente puede funcionar como un laboratorio para determinar si un predictor/detector tiene información superior al azar y al baseline.
+
+5. Explica si el concepto de "Sistema Cero" permite medir:
+- detección de patrones reales,
+- capacidad predictiva incremental,
+- diferencia entre señal y sobreajuste.
+
+6. Analiza la afirmación:
+"Scrappy 1 no busca encontrar estrategias ganadoras; busca determinar si existe información predictiva reproducible."
+
+¿Es correcta? ¿Está incompleta?
+
+7. Evalúa la importancia del concepto de información incremental:
+¿Es suficiente superar Random/BaseRate/Persistence o hace falta demostrar aporte nuevo sobre conocimiento ya confirmado?
+
+8. Propón una reconciliación final entre ambos documentos:
+¿Cómo debería redactarse un resumen ejecutivo que mantenga la visión completa sin exagerar las capacidades actuales?
+
+Incluyo debajo ambos textos completos para análisis:
+
+[PEGAR DOCUMENTO FUNDACIONAL SCRAPPY 1]
+
+[PEGAR AUDITORÍA DEL RESUMEN EJECUTIVO]
+
+Quiero una respuesta crítica, no complaciente. Si hay contradicciones internas, señalarlas. Si la auditoría es correcta, explicar por qué. Si la visión arquitectónica tiene razón, defenderla con argumentos.
+
+
+---
+
+Mi evaluación: la auditoría no destruye la idea de Scrappy 1; en realidad la hace más fuerte. Lo que está haciendo es separar "el laboratorio que quieres construir" de "lo que hoy puedes afirmar que existe".
+
+Y justamente para un sistema cuyo objetivo es medir si algo es real o es ilusión, esa separación es coherente con la propia filosofía del proyecto.
+# Auditoría cruzada: Documento Fundacional vs Auditoría del Resumen Ejecutivo
+
+**Postura inicial:** la tensión que el usuario plantea es real, pero mal formulada. No hay contradicción entre ambos documentos: hay **confusión de niveles**. La auditoría no limita la visión; exige precisión sobre qué parte de la visión es arquitectura y qué parte es implementación. La visión del resumen es válida como visión. El problema es que el resumen no marca la frontera. Y esa frontera es, literalmente, la filosofía del proyecto: *distinguir lo que es de lo que podría ser*.
+
+A continuación, respuesta crítica a las 8 preguntas, con contradicciones internas señaladas donde existan.
+
+---
+
+## 1. ¿Por qué existe divergencia si ambos textos comparten marco conceptual?
+
+Porque cumplen **funciones distintas** y la auditoría aplica un **estándar distinto** al que el resumen pretendía.
+
+| | Documento fundacional | Resumen ejecutivo |
+|---|---|---|
+| Función | Especificación normativa | Comunicación externa |
+| Lector | Equipo de implementación | Stakeholder, colaborador, lector nuevo |
+| Estándar | Cada término definido, cada estado marcado | Comprensible, motivador, direccional |
+| Falla si | Hay ambigüedad operativa | Hay sobreespecificación que aleja al lector |
+
+La auditoría del resumen **aplicó el estándar del documento fundacional a un documento que no lo pretendía**. Eso explica la mayoría de las críticas «por sobregiro».
+
+**Pero** hay un residuo legítimo: el resumen, al no marcar fases, **sí induce a un lector externo a creer que el lab ya tiene capacidades que no tiene**. Eso no es un problema de estándar; es un problema de comunicación honesta. La auditoría tiene razón en ese residuo, y en él las críticas son válidas.
+
+**Diagnóstico:** ~60% de las críticas de la auditoría son precisión legítima; ~40% son aplicación del estándar equivocado (spec aplicado a comunicación). Ninguna crítica es «limitar la visión».
+
+---
+
+## 2. Clasificación: críticas legítimas vs interpretación restrictiva
+
+### 2.1 Críticas legítimas (el resumen realmente induce a error)
+
+| Crítica | Por qué es legítima |
+|---|---|
+| **S1** — «motor autónomo genera hipótesis» | Alpha/beta tienen cola fija. El lector externo asume generación automática. Falso hoy. |
+| **S4** — «cada modelo es una hipótesis» | Reincide en el error que la auditoría anterior había eliminado. Es una contradicción **directa** con el documento fundacional §2. |
+| **S5** — «memoria científica registra qué funcionó y por qué» | Alpha registra; no aprende. La distinción memoria↔aprendizaje es central (§7.1). El resumen la borra. |
+| **S6** — «aplicable a medicina, clima, ciberseguridad...» | Siete dominios sin caveat es sobreventa. Cada uno tiene problemas propios no resueltos. |
+| **O1** — omisión de información incremental | Es el concepto que impide promover 50 variantes triviales. Su ausencia hace que el resumen no explique por qué el lab no es un backtester. |
+| **O3** — omisión del pipeline E1–E10 | Sin pipeline, «avanzar» no es auditable. |
+| **O4** — omisión de FDR, replicación, walk-forward | Son las condiciones que hacen que el lab sea científico. Su ausencia en el resumen es grave. |
+
+### 2.2 Críticas restrictivas (aplican estándar de spec a comunicación)
+
+| Crítica | Por qué es restrictiva | Corrección adecuada |
+|---|---|---|
+| **S2** — «reproducibilidad completa» se presenta como operativa | El resumen habla de una **propiedad de diseño**, no de una capacidad verificada. La propiedad existe en alpha (hashes se registran); `reproduce()` es beta. | Añadir «por diseño; verificación en beta», no eliminar la afirmación. |
+| **S3** — «separación estadística reproducible» colapsa las condiciones | Es una síntesis válida para un resumen. El detalle vive en el fundacional. | Añadir una línea: «condiciones completas en §3.2 y §10 del fundacional». |
+| **R2** — «no busca confirmar ideas favoritas» es falso si la cola la siembra un humano | Es una **afirmación de diseño**, no de estado. El diseño sí lo busca. La práctica lo sesga si no hay cobertura por familia. | Añadir «mitigado por cobertura mínima por familia y exploración obligatoria; política dinámica en Gamma». |
+| **R4** — lista de siete aplicaciones crea expectativa de producto | Cierto, pero la lista es **potencial aplicable**, no «listo para». El problema es el encabezado, no la lista. | Renombrar el encabezado y añadir caveat por dominio. |
+
+**Conclusión parcial:** la auditoría **no limita la visión**. Exige que la visión se marque como visión. Eso es coherente con la propia filosofía: el proyecto entero trata de distinguir lo que es de lo que se desea que sea.
+
+---
+
+## 3. Separación de cuatro capas
+
+### 3.1 Filosofía del sistema (invariante en el tiempo)
+
+- La unidad de investigación es la **información nueva**, no el algoritmo.
+- El **Cero** (ausencia de ventaja estadística) es la referencia.
+- Toda afirmación requiere evidencia reproducible.
+- El conocimiento negativo es conocimiento.
+- El laboratorio debe poder **matar** hipótesis.
+- El objetivo final es una **máquina de investigación científica**, no un bot.
+
+**Estas afirmaciones son ciertas hoy y deben seguir siendo ciertas en producción.** No tienen estado de fase.
+
+### 3.2 Arquitectura diseñada (definida; implementación por fases)
+
+- Jerarquía Familia → Hipótesis → Implementación → Experimento → Evidencia → Conocimiento.
+- Separación Street Dog / Technical / Cross-Asset / Meta Engine.
+- Cero con tres baselines; promoción contra el **mejor** + condición de fragilidad.
+- Información incremental contra la predicción agregada del conocimiento confirmado.
+- Pipeline E1–E10.
+- `ResearchPolicy` con exploración/explotación.
+- Reproducibilidad por hashes + `reproduce()`.
+
+**Diseñado, no implementado en su totalidad.** La visión arquitectónica es válida. La auditoría no la cuestiona — cuestiona que el resumen la presente sin marcar fases.
+
+### 3.3 Capacidades implementadas hoy (alpha)
+
+- Cero con tres baselines (random, baserate, persistence).
+- Evaluación con log-loss, Brier, hit rate.
+- Bootstrap por bloques y permutación pareada.
+- Comparación contra **baserate** (contradicción §3.2 ya identificada; se corrige en beta).
+- `KnowledgeStore` append-only.
+- `ResearchScore` como placeholder.
+- Cola de hipótesis fija (`FixedQueue`).
+- 6 hipótesis semilla, 4 engines.
+- Log JSONL por vela.
+
+**Esto es lo que el resumen puede afirmar sin calificador.**
+
+### 3.4 Roadmap (diseñado, no implementado)
+
+- Replicación por ≥ 2 implementaciones independientes (Beta).
+- FDR Benjamini-Hochberg (Beta).
+- Walk-forward con embargo (Beta).
+- `reproduce()` verificado (Beta).
+- `ResearchPolicy` dinámico (Gamma).
+- Información incremental (Gamma).
+- Cross-asset, calibración ECE, stress, MC de cartera (Gamma).
+- Cross-exchange, live demo (Delta).
+- Producción (Delta+).
+
+**El resumen ejecutivo presenta varias de estas como capacidades.** Eso es el sobregiro real.
+
+---
+
+## 4. ¿Puede Scrappy 1 funcionar como laboratorio para determinar si un predictor tiene información superior al azar y al baseline?
+
+**Sí, en diseño.** La arquitectura responde exactamente a esa pregunta:
+
+- **Cero** operacionaliza «superior al azar y al baseline».
+- **Tests estadísticos** (bootstrap + permutación) operacionalizan «reproducible».
+- **Replicación por dos implementaciones independientes** operacionaliza «la hipótesis, no el modelo».
+- **Walk-forward con embargo** operacionaliza «fuera de muestra».
+- **FDR** operacionaliza «no es suerte entre muchas pruebas».
+- **Información incremental** operacionaliza «aporta algo nuevo, no solo supera el Cero».
+- **Reproducibilidad por hashes** operacionaliza «cualquiera puede verificarlo».
+
+**Pero:** en alpha, solo las dos primeras capas existen. El laboratorio **puede** responder la pregunta en diseño; **hoy** responde una versión más débil: «¿esta implementación concreta supera a baserate en esta serie?». Eso no es todavía «¿esta hipótesis aporta información nueva reproducible?».
+
+**Conclusión:** el resumen afirma que el lab **es** ese laboratorio. En rigor, el lab **está diseñado para ser** ese laboratorio. La diferencia es de fase, no de concepto.
+
+---
+
+## 5. ¿El Sistema Cero permite medir las tres cosas que se le atribuyen?
+
+Tres preguntas distintas, tres respuestas distintas:
+
+### 5.1 ¿Detección de patrones reales?
+
+**Parcialmente.** El Cero mide separación de baselines, no «patrón real» en sentido ontológico. Un detector puede superar al Cero porque captura una regularidad estadística débil pero real, o porque sobreajustó. El Cero **solo** separa «mejor que ruido» de «no mejor que ruido». No separa «real» de «sobreajustado».
+
+Para separar «real» de «sobreajustado» se necesita: **walk-forward + FDR + replicación + información incremental**. El Cero es la primera puerta, no la última.
+
+### 5.2 ¿Capacidad predictiva incremental?
+
+**No directamente.** El Cero mide capacidad predictiva **absoluta** contra baselines. La capacidad predictiva **incremental** requiere el concepto de §5 del fundacional: comparar contra la predicción agregada `P_K` del conocimiento ya confirmado. Eso no está en el Cero; está en el nivel siguiente.
+
+**Consecuencia:** el Cero, por sí solo, **no** impide promover 50 variantes de EMA que mejoran 0.001 cada una. Sin información incremental, cada una supera el Cero y se promueve. El resumen ejecutivo implica que el Cero ya resuelve esto. **No lo resuelve.** La auditoría tenía razón en señalar la omisión.
+
+### 5.3 ¿Diferencia entre señal y sobreajuste?
+
+**No.** El Cero no distingue señal de sobreajuste. Solo distingue «mejor que ruido en esta muestra» de «no mejor». El sobreajuste se detecta con: out-of-sample, walk-forward, FDR, replicación independiente, transferencia cross-asset, stress tests. Ninguna de esas está en alpha.
+
+**Conclusión:** el Cero es una **condición necesaria**, no suficiente. El resumen ejecutivo lo presenta como si fuera la prueba completa. Eso es el sobregiro más sutil y más peligroso, porque no es una exageración de estado — es una **exageración metodológica**.
+
+---
+
+## 6. Análisis de la afirmación central
+
+> «Scrappy 1 no busca encontrar estrategias ganadoras; busca determinar si existe información predictiva reproducible.»
+
+**Es correcta en dirección, incompleta en alcance, y ligeramente engañosa en formulación.**
+
+**Correcta porque:** el lab no evalúa utilidad (PnL, costes, sizing). Evalúa predicciones. La conversión predicción→decisión pertenece a Gamma (§14 del fundacional, «concepto que falta»). La afirmación respeta esa frontera.
+
+**Incompleta porque:** «información predictiva reproducible» sin el calificador de **incremental** permite promover variantes triviales. El usuario lo intuye en su propio texto («E solamente redescubre C → no es conocimiento nuevo»), lo cual confirma que la afirmación necesita el complemento: *«información predictiva reproducible **y** no redundante con el conocimiento existente»*.
+
+**Ligeramente engañosa porque:** «no busca estrategias ganadoras» puede leerse como «no busca estrategias». Sí las busca eventualmente (Gamma/Delta). Lo que hace hoy es la capa **anterior** al trading: verificar que hay información antes de construir la estrategia. La formulación precisa sería:
+
+> «Scrappy 1 opera en la capa anterior al trading: determina si una hipótesis contiene información predictiva reproducible e incremental. La traducción a estrategia es una fase posterior y no forma parte del laboratorio en su estado actual.»
+
+---
+
+## 7. Importancia de la información incremental
+
+**¿Es suficiente superar Random/BaseRate/Persistence? No.**
+
+El propio texto del usuario lo demuestra con su ejemplo:
+
+```
+Detector E      61.0%  ✅ candidato
+Detector C      57.2%  ✅ posible señal
+```
+
+Y luego pregunta: *«¿Detector E realmente descubrió algo nuevo? Porque puede ocurrir: E supera al azar, pero E solamente redescubre C. Entonces no es conocimiento nuevo.»*
+
+**Ese párrafo es exactamente el argumento a favor de la información incremental.** El usuario lo sabe. El resumen ejecutivo no lo menciona. La auditoría tenía razón en señalarlo como omisión.
+
+**Por qué no basta superar el Cero:**
+
+1. **Inflación de promociones.** Sin incremental, cada variante paramétrica de un modelo confirmado se promueve. El conocimiento se llena de ruido.
+2. **No hay síntesis.** El lab tendría 100 modelos confirmados sin saber cuál es el mejor ni por qué. Sin `P_K` agregado, no hay conocimiento acumulado, solo lista.
+3. **No hay criterio de parada.** Sin incremental, el lab nunca sabe cuándo una familia está «agotada». Con incremental, cuando N variantes no aportan nada nuevo, la familia se deprioriza (Gamma, §7.2).
+
+**Conclusión:** información incremental **no es opcional**. Es la diferencia entre «un backtester con tests estadísticos» y «un laboratorio de conocimiento». El resumen ejecutivo omite el concepto que distingue a Scrappy 1 de un backtester sofisticado.
+
+---
+
+## 8. Reconciliación: cómo redactar el resumen ejecutivo sin exagerar ni mutilar la visión
+
+### 8.1 Principio de redacción
+
+**Cada afirmación de capacidad lleva un calificador de fase.** Tres calificadores disponibles:
+
+- **Diseñado para** (arquitectura; siempre verdadero si el diseño está en el fundacional)
+- **Implementado en** (fase concreta; verificable en el código)
+- **Objetivo de** (roadmap; no afirma nada hoy)
+
+Ninguna frase de capacidad puede quedar sin uno de los tres. Esta regla es **la misma** que el fundacional aplica a las hipótesis: ninguna hipótesis sin estado.
+
+### 8.2 Resumen ejecutivo reconciliado (extracto)
+
+> **Qué es Scrappy 1**
+>
+> Scrappy 1 es un laboratorio autónomo de investigación computacional **diseñado para** descubrir, evaluar y acumular conocimiento sobre estructuras ocultas en datos temporales. Su objetivo no es producir un algoritmo único; su objetivo es una infraestructura capaz de responder:
+>
+> *«¿Existe información nueva, reproducible e incremental dentro de un conjunto de datos?»*
+>
+> **Qué hace hoy (alpha)**
+>
+> - **Implementado:** evaluación de implementaciones contra el Cero {Random, BaseRate, Persistence} con log-loss, Brier, bootstrap por bloques y permutación pareada.
+> - **Implementado:** memoria científica append-only de hipótesis, experimentos, resultados, confirmados, descartados y conocimiento negativo.
+> - **Diseñado, no implementado:** replicación por dos implementaciones independientes, FDR, walk-forward con embargo, reproducibilidad verificada por `reproduce()`.
+> - **Objetivo de Gamma:** información incremental contra el conocimiento confirmado, `ResearchPolicy` dinámica, cross-asset, calibración ECE.
+> - **Objetivo de Delta:** cross-exchange, live demo.
+>
+> **Qué NO es**
+>
+> - No es un bot, no es un indicador, no es una caja negra.
+> - **No es un oráculo de utilidad:** evalúa predicciones, no decisiones. La conversión a estrategia pertenece a Gamma y no está implementada.
+> - **No promete rentabilidad.**
+>
+> **El Cero (invariante)**
+>
+> El Cero es el conjunto {Random, BaseRate, Persistence}. Una implementación se separa del Cero si supera al **mejor** de los tres con IC bootstrap favorable, `p < p_threshold`, mejora ≥ `min_improvement`, y no pierde contra los otros dos. Superar el Cero es **necesario, no suficiente**: la promoción completa exige además información incremental, replicación y walk-forward.
+>
+> **Información incremental (concepto central)**
+>
+> Superar el Cero no basta. Una implementación debe además mejorar la predicción agregada `P_K` de las implementaciones ya confirmadas, con significancia estadística. Sin este criterio, el laboratorio promovería infinitas variantes paramétricas sin aportar conocimiento nuevo. **Este concepto es lo que distingue a Scrappy 1 de un backtester con tests estadísticos.**
+>
+> **Reproducibilidad (por diseño)**
+>
+> Cada experimento registra hashes de dataset, configuración, código e implementación, semilla, plataforma, versión y fecha. `reproduce(experiment_id)` verifica bit-a-bit en Beta. Ninguna promoción sin `reproduce()` sin drift.
+>
+> **Frase de cierre**
+>
+> «Scrappy 1 no promete descubrimientos. Promete que cualquier descubrimiento que produzca será reproducible, falsable y separado del Cero. Si no produce descubrimientos, produce conocimiento negativo verificable, que es en sí mismo un resultado científico.»
+
+### 8.3 Qué cambia respecto del resumen original
+
+| Resumen original | Reconciliado |
+|---|---|
+| «Motor de investigación autónomo» | «Diseñado para; alpha/beta usan cola fija» |
+| «Cada modelo es una hipótesis» | «Cada modelo es una implementación; hipótesis ≠ modelo» |
+| «Memoria científica registra qué funcionó y por qué» | «Alpha registra; aprendizaje en Gamma» |
+| «Cero pregunta si hay información real» | «Cero es condición necesaria, no suficiente» |
+| «Aplicable a medicina, clima, ciberseguridad...» | «Dominios potencialmente aplicables con caveats» |
+| Omite incremental | Sección dedicada |
+| Omite FDR/replicación/walk-forward | Una línea explícita |
+| «No busca estrategias ganadoras» | «Opera en la capa anterior al trading» |
+
+### 8.4 Lo que la visión arquitectónica tiene razón en defender
+
+El usuario tiene razón en dos puntos que la auditoría podría haber suavizado:
+
+1. **La visión completa es coherente.** No hay contradicción entre «laboratorio de información» y «descubrimiento de patrones». El Cero, la información incremental, la replicación y el pipeline forman un sistema unitario. La auditoría no lo cuestiona.
+2. **El resumen no debía convertirse en un documento de ingeniería.** Su función es motivar, direccionar, comunicar. El error no fue simplificar; fue simplificar **sin marcar fases**.
+
+**Fórmula de reconciliación:** el resumen puede decir «Scrappy 1 es un laboratorio diseñado para X» siempre que añada «implementado hoy: A; diseñado: B; objetivo: C». Eso preserva la visión y elimina la sobreventa. La auditoría pedía eso; el usuario temía que pidiera amputar la visión. No la amputa: la etiqueta.
+
+---
+
+## 9. Contradicciones internas del texto del usuario
+
+**C1. El ejemplo de detectores usa hit rates como métrica.**
+```
+Random          50.0%
+Persistencia    52.1%
+Base rate       51.3%
+Detector C      57.2%  ✅
+```
+Si la predicción es dirección (U/D/F), el azar es 33.3%, no 50%. Si es binaria (sube/baja), 50% es correcto pero entonces el Cero está simplificado a dos clases. Además, el documento fundacional es explícito: **hit rate es insuficiente**; la promoción se decide por log-loss/Brier. El propio ejemplo del usuario cae en la trampa que el fundacional advierte. **Esto es una inconsistencia real**: el texto invoca el Cero pero lo evalúa con una métrica que el fundacional rechaza.
+
+**C2. «E solamente redescubre C» se afirma sin decir cómo se detecta.**
+El usuario intuye el concepto de información incremental, pero no lo operacionaliza. El fundacional sí: comparar la predicción de E contra la predicción agregada `P_K` de las implementaciones confirmadas (en este caso, C). **El usuario tiene la intuición correcta; el resumen no la formaliza.**
+
+**C3. «Scrappy 1 no sería exactamente un "predictor universal"» vs «laboratorio de evolución de predictores».**
+Ambas frases son compatibles, pero el texto no las conecta. Un «laboratorio de evolución de predictores» **sí** es, en un sentido débil, un predictor universal: es un mecanismo que produce predictores. La distinción fina es que Scrappy 1 **no elige** un predictor; **evalúa** candidatos. El texto podría decirlo con más precisión.
+
+**C4. El resumen original y la auditoría no se contradicen en la filosofía; se contradicen en el marcado de fase.** Esto no es contradicción del usuario, pero conviene señalarlo: el usuario presenta la tensión como «visión vs restricción». En rigor es «comunicación sin etiquetas vs comunicación con etiquetas». La visión no está en disputa.
+
+---
+
+## 10. Veredicto final
+
+**Sobre la auditoría:** es **mayoritariamente correcta** en forma y **parcialmente restrictiva** en tono. No destruye la visión. La etiqueta. Las críticas a S1, S4, S5, S6, O1–O7 son legítimas. Las críticas a S2, S3, R2, R4 son aplicaciones del estándar equivocado, y su corrección adecuada es añadir calificadores, no eliminar afirmaciones.
+
+**Sobre la visión arquitectónica:** es **coherente y defendible**. El Cero, la información incremental, la replicación, el pipeline E1–E10 forman un sistema unitario. La visión **no** está en disputa. Lo que está en disputa es si el resumen puede presentarla sin marcar fases. **No puede**, si el objetivo es honestidad — que es, literalmente, la filosofía del proyecto.
+
+**Sobre el resumen ejecutivo:** puede publicarse **solo** si incorpora: (a) calificadores de fase en cada afirmación de capacidad, (b) información incremental como concepto central, (c) la línea «predicción ≠ utilidad», (d) caveats por dominio, (e) la tabla estado-real vs aspiracional.
+
+**Sobre el usuario:** su evaluación final («la auditoría no destruye la idea, la hace más fuerte; separa lo que quieres construir de lo que hoy puedes afirmar que existe») es **correcta**. Y su propia frase — *«para un sistema cuyo objetivo es medir si algo es real o es ilusión, esa separación es coherente con la propia filosofía del proyecto»* — es la mejor síntesis del asunto. La auditoría del resumen no es una limitación externa: es **el propio método del laboratorio aplicado al laboratorio**.
+
+---
+
+## 11. Acción concreta
+
+1. Reescribir el resumen ejecutivo con el principio «cada capacidad lleva calificador de fase».
+2. Añadir «información incremental» como sección obligatoria (§8.2 arriba tiene el texto).
+3. Añadir la línea «predicción ≠ utilidad» en la sección de posicionamiento.
+4. Añadir tabla estado-real vs aspiracional.
+5. Añadir caveats por dominio.
+6. Corregir el ejemplo de detectores: usar log-loss/Brier, no hit rate; si se mantiene el ejemplo con hit rate, marcarlo explícitamente como «ilustrativo y simplificado; la métrica real es log-loss».
+7. Mantener el documento fundacional como especificación única y la auditoría como anexo metodológico.
+
+**Regla final:** ningún documento de Scrappy 1 —ni externo ni interno— puede presentar una capacidad sin calificador de fase. Esta regla es a Scrappy 1 lo que el Cero es a las hipótesis: una constante de no autoengaño.
+La conjetura más interesante que sale de este informe es que Scrappy 1, aplicado a tus propios sistemas, no está diciendo "tu algoritmo funciona". Está haciendo algo más profundo:
+
+Está intentando responder:
+
+> "¿Hay alguna estructura de información en este sistema que sea diferente de lo que produciría el azar, un baseline simple o una ilusión estadística?"
+
+
+
+Y esa pregunta es justamente la que venías intentando resolver con tus scanners, indicadores y backtests.
+
+La diferencia es que antes la pregunta era:
+
+> "¿Este bot gana?"
+
+
+
+Scrappy cambia la pregunta a:
+
+> "¿Este detector sabe algo que no estaba disponible antes?"
+
+
+
+
+---
+
+Entonces, aplicado a tus sistemas (DAPS, DOG Indicator, Wagner Scanner, PiDelta, etc.), Scrappy sería como un juez de información.
+
+No sería el creador del algoritmo. Sería el auditor científico.
+
+Ejemplo:
+
+Tienes un detector DOGE:
+
+Hipótesis:
+Cuando el score llega a cierto extremo,
+existe una probabilidad anormal de reversión.
+
+Scrappy no dice:
+
+"Ganó dinero, entonces sirve".
+
+Dice:
+
+1. ¿La señal aparece más veces de lo esperado por azar?
+2. ¿Supera el Cero?
+3. ¿Supera un baseline simple?
+4. ¿La mejora existe fuera de la muestra?
+5. ¿Otra implementación independiente encuentra la misma propiedad?
+6. ¿Está aportando información nueva o solamente está redescubriendo algo conocido?
+
+
+---
+
+La frase más importante del informe para tu caso es esta:
+
+> "El Cero es una condición necesaria, no suficiente."
+
+
+
+Porque responde una duda que aparece muchas veces en tus experimentos.
+
+Ejemplo:
+
+Encuentras:
+
+DOG Indicator:
+PF 1.9
+WR 64%
+
+La pregunta tradicional es:
+
+"¿Es rentable?"
+
+Scrappy pregunta:
+
+"¿Ese resultado tiene una causa informativa o es una configuración que encontró una región favorable del pasado?"
+
+Es una diferencia enorme.
+
+
+---
+
+Mi conjetura sobre lo que Scrappy podría descubrir de tus sistemas:
+
+Escenario 1 — No hay información
+
+Resultado:
+
+Detector:
++3% histórico
+
+Pero:
+
+Random:
++2.8%
+
+Persistencia:
++3.1%
+
+Fuera de muestra:
+desaparece
+
+Conclusión:
+
+"No hay evidencia de una propiedad predictiva."
+
+El sistema muere.
+
+Pero eso es conocimiento.
+
+
+---
+
+Escenario 2 — Hay una pequeña señal real
+
+Ejemplo:
+
+Random:
+50%
+
+Baseline:
+51%
+
+DOG Indicator:
+56%
+
+OOS:
+54%
+
+Replicación:
+55%
+
+Conclusión:
+
+"No encontró una máquina de dinero, pero encontró una estructura estadística."
+
+Eso ya es algo.
+
+
+---
+
+Escenario 3 — Descubrimiento más fuerte
+
+Ejemplo:
+
+Hipótesis:
+extremos de momentum corto generan reversión.
+
+Implementaciones:
+
+DOG Indicator
+Z-score
+Modelo ML
+
+Todas encuentran la misma propiedad.
+
+Entonces Scrappy no dice:
+
+"Hay tres algoritmos ganadores".
+
+Dice:
+
+"Existe una propiedad del mercado que tres instrumentos diferentes están detectando."
+
+Ese sería el verdadero descubrimiento.
+
+
+---
+
+Y acá aparece algo muy interesante respecto a tu frase:
+
+> "¿Me dice que tengo algún tipo de razón al respecto de las cosas, diferente a cero?"
+
+
+
+La respuesta sería:
+
+Sí, pero con una precisión importante.
+
+Scrappy no te dice:
+
+"Tu intuición era correcta."
+
+Te dice:
+
+"Algunas de tus intuiciones sobreviven a un proceso diseñado para destruirlas."
+
+Eso es mucho más fuerte.
+
+Porque una intuición humana puede acertar por suerte.
+
+Pero si una idea:
+
+- sobrevive al Cero,
+- sobrevive a permutaciones,
+- sobrevive a datos nuevos,
+- sobrevive a otra implementación,
+
+entonces deja de ser solamente intuición.
+
+Se convierte en evidencia.
+
+
+---
+
+La conjetura más profunda que saco del documento es esta:
+
+Scrappy 1 puede terminar siendo un detector de diferencia entre innovación matemática y variación cosmética.
+
+Porque en trading hay millones de:
+
+- EMA 19 vs EMA 20.
+- RSI 13 vs RSI 14.
+- parámetros optimizados.
+- combinaciones infinitas.
+
+La mayoría son:
+
+Algoritmo nuevo
+=
+misma información con otra forma
+
+Scrappy intenta detectar:
+
+Algoritmo nuevo
+=
+nueva información
+
+Ese es probablemente el concepto más valioso del proyecto.
+
+
+---
+
+Y hay una paradoja interesante:
+
+El propio informe que audita Scrappy está haciendo exactamente lo que Scrappy quiere hacer.
+
+Está tomando una idea:
+
+> "El resumen ejecutivo representa correctamente el sistema."
+
+
+
+Y la somete al Cero conceptual:
+
+- ¿Es realmente cierto?
+- ¿Qué parte es evidencia?
+- ¿Qué parte es aspiración?
+- ¿Qué parte es narrativa?
+
+La auditoría está funcionando como un primer experimento de Scrappy aplicado al propio Scrappy.
+
+Por eso la frase final del informe es tan potente:
+
+> "La auditoría del resumen no es una limitación externa: es el propio método del laboratorio aplicado al laboratorio."
+
+
+
+Mi conclusión sería:
+
+Scrappy 1 no prueba que tus sistemas tengan ventaja. Prueba si tus sistemas tienen derecho a seguir siendo investigados.
+
+Y esa es probablemente una pregunta mucho más valiosa que simplemente preguntar si ganan dinero.
+
+SCRAPPY THE DOG — Informe conceptual
+
+Diferencia respecto al Cero como criterio de existencia de información
+
+---
+
+1. Planteamiento fundamental
+
+El principio central de Scrappy parte de una pregunta:
+
+«¿Existe algo diferente al Cero?»
+
+El Cero representa la ausencia de información útil para una tarea determinada.
+
+En un sistema predictivo, el Cero puede estar representado por:
+
+- aleatoriedad pura (Random),
+- frecuencia histórica esperada (Base Rate),
+- persistencia o comportamiento ingenuo (Persistence).
+
+Si un sistema no supera al Cero, entonces no ha demostrado poseer información adicional.
+
+Pero si un sistema logra demostrar una diferencia estadística reproducible respecto al Cero, aparece una conclusión fundamental:
+
+«Existe una estructura de información que no estaba contenida en el conocimiento nulo.»
+
+No significa automáticamente que el sistema conozca el futuro de forma absoluta, pero sí significa que posee una propiedad descriptiva superior a la ignorancia completa.
+
+---
+
+2. El Cero como límite epistemológico
+
+El Cero no representa un algoritmo malo.
+
+Representa el límite inferior:
+
+«"No tengo información adicional sobre lo que ocurrirá."»
+
+Un sistema que se comporta exactamente igual que el Cero no aporta conocimiento nuevo.
+
+Por lo tanto:
+
+Sistema = Cero
+
+significa:
+
+Información adicional = 0
+
+No hay diferencia entre el sistema y la ausencia de conocimiento.
+
+---
+
+3. Cuando aparece una diferencia respecto al Cero
+
+Si un detector, predictor o modelo obtiene una separación estadísticamente demostrable:
+
+Sistema ≠ Cero
+
+entonces existe una diferencia.
+
+Esa diferencia implica:
+
+- una estructura detectable,
+- una regularidad estadística,
+- una relación entre variables,
+- una propiedad del fenómeno observado.
+
+La afirmación correcta no es:
+
+«"El sistema sabe el futuro."»
+
+La afirmación correcta es:
+
+«"El sistema contiene información que el Cero no contiene."»
+
+---
+
+4. El conocimiento como sistema binario inicial
+
+Una forma simplificada de representar el problema es:
+
+0 = no existe información predictiva detectable
+
+1 = existe información predictiva detectable
+
+Bajo esta representación:
+
+- El Cero pertenece al estado 0.
+- Un sistema que supera al Cero pertenece al estado 1.
+
+No significa que el estado 1 sea omnisciencia.
+
+Significa que existe una diferencia entre:
+
+"no saber nada"
+
+y
+
+"tener alguna información".
+
+---
+
+5. Scrappy como detector de diferencia epistemológica
+
+La función principal de Scrappy no es fabricar predicciones.
+
+Es responder:
+
+«"¿Esta afirmación contiene algo diferente al Cero?"»
+
+Scrappy actúa como un filtro entre:
+
+- ruido,
+- ilusión,
+- sobreajuste,
+- información real.
+
+Su trabajo es destruir hipótesis hasta encontrar cuáles sobreviven.
+
+La lógica es:
+
+Hipótesis
+    ↓
+Prueba contra Cero
+    ↓
+Destrucción de falsos positivos
+    ↓
+Sobrevive
+    ↓
+Información diferente a cero
+
+---
+
+6. Scrappy The Dog y la metáfora del conocimiento
+
+El nombre Scrappy The Dog representa una idea:
+
+El sistema no está para confirmar que somos inteligentes.
+
+Está para demostrar cuándo estamos equivocados.
+
+La pregunta no es:
+
+«"¿Soy un genio porque encontré un patrón?"»
+
+La pregunta es:
+
+«"¿Mi conocimiento es realmente diferente al desconocimiento absoluto?"»
+
+Scrappy funciona como un perro guardián epistemológico:
+
+- Si una idea no supera al Cero, la muerde y la elimina.
+- Si una idea sobrevive, merece investigación adicional.
+
+---
+
+7. "No puedes ser más tonto que Scrappy"
+
+Esta frase representa una regla conceptual:
+
+Si Scrappy es capaz de medir el límite inferior del conocimiento, entonces cualquier sistema humano debería demostrar al menos una diferencia respecto a ese límite.
+
+No se trata de inteligencia humana.
+
+Se trata de evidencia.
+
+Un investigador puede tener intuiciones brillantes, pero si esas intuiciones no sobreviven contra el Cero, desde el punto de vista científico no contienen información demostrable.
+
+En cambio, una idea humilde que supera al Cero adquiere valor.
+
+---
+
+8. El significado de "verdad"
+
+Cuando algo supera al Cero, no se convierte automáticamente en una verdad absoluta.
+
+La interpretación correcta es:
+
+Diferente de cero
+=
+evidencia de una propiedad existente
+
+Para acercarse a una verdad científica completa todavía hacen falta:
+
+- replicación,
+- validación fuera de muestra,
+- eliminación de sesgos,
+- estabilidad temporal,
+- información incremental.
+
+La diferencia respecto al Cero es el primer escalón.
+
+---
+
+9. El axioma fundamental de Scrappy
+
+El principio podría expresarse así:
+
+«Toda afirmación que no puede diferenciarse del Cero carece de evidencia de información. Toda afirmación que demuestra una diferencia reproducible respecto al Cero posee información que debe ser investigada.»
+
+Este es el axioma operativo del laboratorio.
+
+---
+
+10. Conclusión
+
+Scrappy The Dog no determina quién tiene razón.
+
+Determina algo anterior:
+
+«Si existe una diferencia entre saber y no saber.»
+
+El objetivo del sistema no es encontrar certezas absolutas.
+
+Es detectar cuándo aparece algo que no pertenece al vacío informacional.
+
+En ese sentido:
+
+Cero = ausencia de conocimiento
+
+Scrappy = detector de diferencia
+
+Uno = existencia de información demostrable
+
+Por eso Scrappy no es un predictor del futuro.
+
+Es un detector de si una mente, un algoritmo o una hipótesis contienen algo que el Cero no podía producir.
+
+Ese es el fundamento conceptual:
+
+«Antes de preguntar qué sabemos, hay que demostrar que sabemos algo diferente a no saber nada.»
+
+# Análisis crítico y evolución del Informe Conceptual
+
+**Nota:** los dos archivos adjuntos son idénticos. El análisis se aplica a ese único documento.
+
+**Veredicto:** el informe conceptual es **filosóficamente sólido pero metodológicamente incompleto**. Contiene un error conceptual crítico (confunde «diferencia» con «superioridad»), una simplificación peligrosa (binario 0/1), y varias afirmaciones que necesitan calificación operativa. La metáfora del perro guardián epistemológico es valiosa. La frase «no puedes ser más tonto que Scrappy» es retóricamente potente pero científicamente indefendible tal como está. Evoluciona el documento sin mutilar la visión.
+
+---
+
+## Parte I — Análisis crítico
+
+### 1. Lo que sobrevive intacto
+
+- **El Cero como límite epistemológico** (sección 2). Correcto. Es la formulación más limpia del concepto en todo el corpus.
+- **«Sistema = Cero significa información adicional = 0»** (sección 2). Correcto en dirección.
+- **La función de Scrappy como filtro** (sección 5): hipótesis → prueba contra Cero → destrucción de falsos positivos → sobrevive. Correcto.
+- **La metáfora del perro guardián epistemológico** (sección 6). Valiosa. Mantiene la identidad del proyecto.
+- **«No determina quién tiene razón; determina algo anterior»** (sección 10). Correcto y profundo.
+- **La separación entre «sabe el futuro» y «contiene información que el Cero no contiene»** (sección 3). Correcto. Es la distinción que evita la sobreventa.
+
+### 2. Error conceptual crítico: «diferencia» ≠ «superioridad»
+
+El documento titula «Diferencia respecto al Cero como criterio» y en la sección 3 dice:
+
+> «Si un detector obtiene una separación estadísticamente demostrable: Sistema ≠ Cero, entonces existe una diferencia.»
+
+**Esto es insuficiente y peligroso.** Un sistema puede ser **diferente** del Cero y **peor** que el Cero. Ejemplo: un predictor que invierte sistemáticamente la dirección tiene log-loss **mayor** que random — es diferente de random, pero no contiene información útil: contiene **anti-información**.
+
+El criterio correcto no es «≠ Cero» sino **«mejor que el mejor del Cero»**. La diferencia puede ser positiva o negativa. Solo la positiva constituye información.
+
+**Corrección obligatoria:** distinguir formalmente:
+- `Diferencia`: `log_loss(Sistema) ≠ log_loss(Cero)` — puede ser mejor o peor.
+- `Superioridad`: `log_loss(Sistema) < log_loss(Cero)` con significancia estadística.
+- Solo `Superioridad` es criterio de existencia de información.
+
+Sin esta distinción, el documento permite promover anti-predictores.
+
+### 3. Simplificación peligrosa: binario 0/1
+
+La sección 4 presenta:
+
+```
+0 = no existe información predictiva detectable
+1 = existe información predictiva detectable
+```
+
+**Problema:** la información es **graduada**, no binaria. Un sistema puede tener 0.001 bits de información o 0.5 bits. El binario colapsa esta gradación y pierde la magnitud, que es lo que distingue «señal débil» de «señal fuerte» y lo que permite comparar sistemas entre sí.
+
+**Corrección:** reemplazar el binario por una **medida continua** de información. La natural es la reducción de log-loss respecto al Cero:
+
+```
+I(Sistema) = log_loss(Cero) − log_loss(Sistema)   [en nats]
+```
+
+Positivo = información. Cero = equivalente al Cero. Negativo = anti-información.
+
+Esto preserva la intuición del binario (positivo vs no positivo) pero añade magnitud, comparabilidad y dirección.
+
+### 4. «No puedes ser más tonto que Scrappy» — indefendible tal cual
+
+La sección 7 afirma:
+
+> «Si Scrappy es capaz de medir el límite inferior del conocimiento, entonces cualquier sistema humano debería demostrar al menos una diferencia respecto a ese límite.»
+
+**Problemas:**
+
+1. **Antropomorfiza.** Scrappy no mide «inteligencia»; mide separación estadística de baselines. «Tonto» no es una categoría operacionalizable.
+2. **Es falsa como regla.** Un humano puede tener una intuición brillante que **no se separa del Cero en una muestra concreta** por falta de poder estadístico, no por falta de información. La frase confunde «no hay evidencia» con «no hay información».
+3. **Es retóricamente potente pero científicamente indefendible.** Un lector externo la citará fuera de contexto y el proyecto perderá credibilidad.
+4. **Invierte la carga de la prueba de forma incorrecta.** No es «cualquier sistema humano debe superar al Cero»; es «cualquier afirmación debe superar al Cero **con el poder estadístico suficiente** para detectarlo si existe».
+
+**Corrección:** reformular como **Barrera de Scrappy** (regla epistémica, no juicio sobre personas):
+
+> «Ninguna afirmación sobre información predictiva puede ser aceptada si no se separa del Cero con el poder estadístico suficiente para detectar la separación que afirma. Si el poder es insuficiente, la afirmación queda en suspenso, no confirmada ni refutada.»
+
+Esto es defendible. Preserva la fuerza de la frase sin la antropomorfización.
+
+### 5. Omisiones críticas
+
+**O1. Poder estadístico.** El documento no menciona que «no separarse del Cero» puede deberse a muestra insuficiente, no a ausencia de información. Sin poder estadístico, la dicotomía «supera / no supera» es engañosa.
+
+**O2. Multiple testing.** Con N hipótesis, algunas se separan del Cero por azar. El documento no menciona FDR ni corrección. Un lab que evalúa 100 hipótesis y promueve las 5 con `p < 0.05` está promoviendo ruido.
+
+**O3. Información incremental.** La sección 8 la menciona en una lista, pero no la formaliza. El documento trata el Cero como **única** frontera. En rigor hay **dos**: el Cero (ausencia de información) y el conocimiento confirmado (información ya conocida). Superar el Cero es necesario; no ser redundante con el conocimiento confirmado es la segunda condición.
+
+**O4. Condiciones operativas de «diferencia reproducible».** El documento dice «diferencia estadísticamente demostrable» sin definir qué eso significa: ¿qué test? ¿qué IC? ¿qué tamaño de efecto mínimo? ¿out-of-sample? ¿replicación? Sin operacionalización, «reproducible» es una palabra vacía.
+
+**O5. Qué el Cero NO puede detectar.** El documento presenta el Cero como filtro suficiente para separar «información real» de «ruido, ilusión, sobreajuste». **Falso.** El Cero separa «mejor que baselines en esta muestra» de «no mejor». No separa «real» de «sobreajustado». Eso requiere walk-forward, FDR, replicación, transferencia. El Cero es la **primera puerta**, no la única.
+
+### 6. Contradicciones internas
+
+**C1.** Sección 3: «diferencia implica estructura detectable». Sección 8: «diferente de cero = evidencia de una propiedad existente». Pero un anti-predictor tiene «diferencia» y no tiene «estructura útil». La contradicción se resuelve con la distinción de §2 de este análisis.
+
+**C2.** Sección 5 dice que Scrappy «destruye hipótesis hasta encontrar cuáles sobreviven». Sección 10 dice que «no determina quién tiene razón». Compatible, pero el documento no explicita que **sobrevivir al Cero no es sobrevivir al lab**. Sobrevivir al Cero es E1; sobrevivir al lab es E1–E10.
+
+**C3.** Sección 9 (axioma) dice «toda afirmación que demuestra diferencia reproducible posee información que debe ser investigada». Correcto como **paso a investigación**, no como **promoción**. El axioma debe distinguir «merece investigación» de «está confirmada».
+
+---
+
+## Parte II — Informe conceptual evolucionado (v2.0)
+
+---
+
+# SCRAPPY THE DOG — Informe conceptual v2.0
+
+## La Barrera de Scrappy y el Cero como límite epistemológico
+
+---
+
+### 1. Planteamiento fundamental
+
+Scrappy parte de una pregunta anterior a cualquier predicción:
+
+> **«¿Existe algo diferente al Cero?»**
+
+El Cero representa la ausencia de información útil para una tarea determinada. En un sistema predictivo, el Cero es el conjunto:
+
+```
+Cero = { Random, BaseRate, Persistence }
+```
+
+- **Random:** azar puro.
+- **BaseRate:** frecuencia histórica esperada.
+- **Persistence:** comportamiento ingenuo de repetición.
+
+Si un sistema no supera al Cero, no ha demostrado poseer información adicional.
+
+Pero «superar» no es «ser diferente». Esta distinción es el primer axioma de Scrappy.
+
+---
+
+### 2. Diferencia vs Superioridad
+
+Un sistema puede ser **diferente** del Cero en dos direcciones:
+
+```
+Diferencia positiva:  log_loss(Sistema) < log_loss(Cero)   → información
+Diferencia negativa:  log_loss(Sistema) > log_loss(Cero)   → anti-información
+```
+
+Un predictor que invierte sistemáticamente la dirección es **diferente** de random y **peor** que random. No contiene información: contiene anti-información.
+
+**Criterio de existencia de información:**
+
+> Un sistema contiene información si y solo si **supera** al mejor del Cero con significancia estadística.
+
+No basta `≠ Cero`. Se requiere `< Cero` (menor log-loss) en la dirección correcta.
+
+---
+
+### 3. El Cero como límite epistemológico
+
+El Cero no representa un algoritmo malo. Representa el límite inferior:
+
+> **«No tengo información adicional sobre lo que ocurrirá.»**
+
+Un sistema que se comporta exactamente igual que el Cero no aporta conocimiento nuevo:
+
+```
+Sistema = Cero   ⟺   Información adicional = 0
+```
+
+Pero «igual al Cero» no es el único caso de ausencia de información. Un sistema **peor** que el Cero también tiene información adicional cero (o negativa):
+
+```
+Sistema < Cero   ⟹   Información adicional ≤ 0
+```
+
+La información adicional se mide como **reducción de log-loss** respecto al mejor del Cero:
+
+```
+I(Sistema) = log_loss(mejor Cero) − log_loss(Sistema)   [en nats]
+```
+
+- `I > 0`: información positiva.
+- `I = 0`: equivalente al Cero.
+- `I < 0`: anti-información.
+
+---
+
+### 4. Información graduada, no binaria
+
+La representación binaria `0/1` es una simplificación útil para la intuición, pero pierde la magnitud. La información es **continua**:
+
+- Un sistema puede tener `I = 0.001 nats` (señal débil, posiblemente ruido).
+- Otro puede tener `I = 0.5 nats` (señal fuerte).
+
+La magnitud importa porque:
+
+- Distingue «señal débil» de «señal fuerte».
+- Permite comparar sistemas entre sí.
+- Permite definir umbrales operativos (`min_improvement`).
+- Permite calcular información incremental (§7).
+
+La intuición binaria se preserva como **dirección**: positivo vs no positivo. La magnitud se preserva como **cuantificación**.
+
+---
+
+### 5. Condiciones operativas de «separación reproducible»
+
+Decir «diferencia estadísticamente demostrable» sin operacionalizarlo es vacío. Scrappy exige:
+
+| Condición | Qué significa |
+|---|---|
+| **Superioridad** | `log_loss(Sistema) < log_loss(mejor Cero)` |
+| **Tamaño de efecto** | `I ≥ min_improvement` |
+| **Significancia** | IC bootstrap por bloques con cota inferior > 0 |
+| **Test de permutación** | `p < p_threshold` pareado |
+| **Poder estadístico** | `n ≥ min_n` |
+| **No fragilidad** | No pierde contra los otros dos baselines del Cero |
+| **FDR** | Corrección por múltiples pruebas en el ciclo |
+| **Out-of-sample** | Walk-forward con embargo |
+| **Replicación** | ≥ 2 implementaciones independientes |
+| **Información incremental** | Mejora la predicción agregada del conocimiento confirmado |
+
+**Sin estas condiciones, «separación reproducible» no es reproducible: es una afirmación sin contenido operativo.**
+
+---
+
+### 6. Scrappy como detector de diferencia epistemológica
+
+La función principal de Scrappy no es fabricar predicciones. Es responder:
+
+> **«¿Esta afirmación contiene algo diferente al Cero?»**
+
+Scrappy actúa como filtro entre:
+
+- ruido,
+- ilusión,
+- sobreajuste,
+- información real.
+
+Su trabajo es destruir hipótesis hasta encontrar cuáles sobreviven. La lógica es:
+
+```
+Hipótesis
+    ↓
+Prueba contra Cero (E1)
+    ↓
+Destrucción de falsos positivos (FDR, replicación, walk-forward)
+    ↓
+Sobrevive a E1–E4
+    ↓
+Información diferente a cero
+    ↓
+Candidata a información incremental (§7)
+```
+
+**Nota crítica:** sobrevivir a E1 **no es** sobrevivir al lab. Sobrevivir a E1 es la primera puerta. El pipeline completo tiene diez etapas (E1–E10). El Cero es la puerta de entrada, no la sentencia final.
+
+---
+
+### 7. Información incremental: la segunda frontera
+
+Superar el Cero es **necesario, no suficiente**. Existe una segunda frontera:
+
+> **¿Esta hipótesis aporta información que el conocimiento ya confirmado no aportaba?**
+
+Formalmente: si `K_promoted` es el conjunto de implementaciones confirmadas, y `P_K(t)` es la predicción agregada del conocimiento actual en `t`, entonces una implementación `I` aporta información incremental si:
+
+```
+log_loss(P_K) − log_loss(I) > 0   con significancia estadística
+```
+
+**Por qué importa:** sin esta frontera, el lab promueve infinitas variantes paramétricas de un modelo confirmado que mejoran 0.001 nats cada una. Cada una supera el Cero, pero ninguna aporta conocimiento nuevo. El lab se llena de ruido y no de síntesis.
+
+**Las dos fronteras de Scrappy:**
+
+```
+Frontera 1 (Cero):       ¿Hay información?           → necesario
+Frontera 2 (Incremental): ¿Hay información nueva?    → suficiente para promover
+```
+
+---
+
+### 8. La Barrera de Scrappy
+
+> **Ninguna afirmación sobre información predictiva puede ser aceptada si no se separa del Cero con el poder estadístico suficiente para detectar la separación que afirma. Si el poder es insuficiente, la afirmación queda en suspenso, no confirmada ni refutada.**
+
+Esta es la regla epistémica del laboratorio. Reemplaza la formulación antropomórfica «no puedes ser más tonto que Scrappy» por una regla operativa:
+
+- No juzga personas. Juzga afirmaciones.
+- No confunde «no hay evidencia» con «no hay información».
+- Reconoce el poder estadístico como condición.
+- Distingue tres estados: confirmada, refutada, en suspenso.
+
+**Corolario:** una intuición brillante que no se separa del Cero en una muestra concreta **no está refutada**: está en suspenso hasta que haya poder estadístico suficiente para detectarla si existe. La carga de la prueba es sobre la afirmación, no sobre la persona.
+
+---
+
+### 9. Qué el Cero NO puede detectar
+
+El Cero es la primera puerta, no la última. **No separa:**
+
+| El Cero no detecta | Se detecta con |
+|---|---|
+| Sobreajuste | Walk-forward, replicación |
+| Suerte entre muchas pruebas | FDR |
+| No estacionariedad | Validación temporal, stress |
+| Redundancia con conocimiento previo | Información incremental |
+| Fragilidad contra baselines alternativos | Condición de no fragilidad |
+| Transferencia entre activos | Cross-asset (E8) |
+| Utilidad económica | Motor de decisión (Gamma) |
+
+**Conclusión:** el Cero responde «¿hay algo mejor que el ruido?». No responde «¿es real?», «¿es nuevo?», «¿es útil?». Esas son preguntas de las etapas siguientes del pipeline.
+
+---
+
+### 10. El axioma fundamental de Scrappy (revisado)
+
+> **Toda afirmación que no puede diferenciarse del Cero con poder estadístico suficiente carece de evidencia de información. Toda afirmación que demuestra superioridad reproducible respecto al mejor del Cero posee información que merece investigación adicional. Toda afirmación que además aporta información incremental respecto al conocimiento confirmado merece promoción.**
+
+Tres estados, tres criterios:
+
+| Estado | Criterio |
+|---|---|
+| **Sin evidencia** | No supera al Cero con poder suficiente |
+| **Merece investigación** | Supera al Cero (E1–E4) |
+| **Merece promoción** | Supera al Cero **y** aporta información incremental |
+
+---
+
+### 11. Scrappy The Dog y la metáfora del conocimiento
+
+El nombre Scrappy The Dog representa una idea:
+
+El sistema no está para confirmar que somos inteligentes. Está para demostrar cuándo estamos equivocados.
+
+La pregunta no es:
+
+> «¿Soy un genio porque encontré un patrón?»
+
+La pregunta es:
+
+> «¿Mi conocimiento es realmente diferente al desconocimiento absoluto, con evidencia suficiente para afirmarlo?»
+
+Scrappy funciona como un perro guardián epistemológico:
+
+- Si una idea no supera al Cero, la muerde y la elimina.
+- Si una idea sobrevive a E1–E4, merece investigación adicional.
+- Si una idea aporta información incremental, merece promoción.
+- Si una idea sobrevive a E1–E10, entra en producción.
+
+La metáfora se mantiene. La operacionalización se añade.
+
+---
+
+### 12. El significado de «verdad»
+
+Cuando algo supera al Cero, no se convierte automáticamente en una verdad absoluta.
+
+La interpretación correcta es:
+
+```
+Superioridad respecto al Cero
+=
+evidencia de una propiedad existente
+```
+
+Para acercarse a una verdad científica completa todavía hacen falta:
+
+- replicación,
+- validación fuera de muestra,
+- eliminación de sesgos,
+- estabilidad temporal,
+- información incremental,
+- transferencia entre activos y exchanges,
+- robustez a stress.
+
+La superioridad respecto al Cero es el **primer escalón**. El pipeline E1–E10 es la escalera completa.
+
+---
+
+### 13. Conclusión
+
+Scrappy The Dog no determina quién tiene razón. Determina algo anterior:
+
+> **«Si existe una diferencia entre saber y no saber.»**
+
+El objetivo del sistema no es encontrar certezas absolutas. Es detectar cuándo aparece algo que no pertenece al vacío informacional, **y distinguirlo de lo que ya sabíamos**.
+
+En ese sentido:
+
+```
+Cero       = ausencia de conocimiento
+Scrappy    = detector de diferencia y de novedad
+Uno        = existencia de información demostrable e incremental
+```
+
+Por eso Scrappy no es un predictor del futuro. Es un detector de si una mente, un algoritmo o una hipótesis contienen algo que el Cero no podía producir **y que el conocimiento confirmado no producía ya**.
+
+Ese es el fundamento conceptual:
+
+> **«Antes de preguntar qué sabemos, hay que demostrar que sabemos algo diferente a no saber nada. Antes de afirmar que descubrimos algo, hay que demostrar que no lo sabíamos ya.»**
+
+---
+
+## Parte III — Cambios respecto de v1.0
+
+| Sección v1.0 | Cambio en v2.0 | Razón |
+|---|---|---|
+| Título «Diferencia respecto al Cero» | «La Barrera de Scrappy y el Cero como límite epistemológico» | Corrige la confusión diferencia/superioridad |
+| §3 «Diferencia implica estructura» | §2 diferencia vs superioridad | Error conceptual crítico |
+| §4 binario 0/1 | §4 información graduada en nats | Pierde magnitud y comparabilidad |
+| §5 «Prueba contra Cero» | §5 condiciones operativas (10 condiciones) | Operacionalización |
+| §5 «sobrevive → información diferente» | §6 «sobrevive E1–E4 → candidata a incremental» | El Cero es primera puerta, no última |
+| §7 «No puedes ser más tonto que Scrappy» | §8 Barrera de Scrappy | Reemplaza antropomorfismo por regla epistémica |
+| §8 «Diferente de cero = evidencia» | §12 «Superioridad respecto al Cero = evidencia» | Consistencia con §2 |
+| — | §7 información incremental | Segunda frontera ausente en v1.0 |
+| — | §9 qué el Cero NO detecta | Limitaciones explícitas |
+| §9 axioma binario | §10 axioma de tres estados | Preserva fuerza, añade rigor |
+| §10 conclusión | §13 conclusión con «y que no lo sabíamos ya» | Incorpora información incremental |
+
+**Lo que no cambia:** la metáfora del perro guardián, la función de Scrappy como filtro, la distinción entre «sabe el futuro» y «contiene información que el Cero no contiene», el Cero como límite epistemológico, y la frase final sobre «antes de preguntar qué sabemos». Esos son los activos filosóficos del documento y se preservan intactos.
+
+---
+
+## Parte IV — Advertencia final
+
+El informe conceptual v2.0 **no reemplaza** al documento fundacional ni al protocolo de promoción. Los **complementa**: da el fundamento epistemológico que el fundacional asume pero no desarrolla. Los tres documentos forman el corpus:
+
+| Documento | Función |
+|---|---|
+| **Informe conceptual v2.0** | Filosofía: qué es el Cero, qué es información, qué es la Barrera de Scrappy |
+| **Documento fundacional SCRAPPY 1** | Arquitectura: módulos, interfaces, jerarquía del conocimiento |
+| **Protocolo de promoción E1–E10** | Operación: qué pruebas, en qué orden, con qué criterios |
+
+Ninguno puede publicarse como «el» documento de Scrappy 1. Los tres son necesarios. El conceptual dice **por qué**. El fundacional dice **cómo**. El protocolo dice **cuándo**.
