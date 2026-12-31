@@ -1,0 +1,501 @@
+# ⚡═══════════════════════════════════════════════⚡
+# 🧠🔥 DAPS Ω INFINITY SCANNER — MASTER ARCHITECTURE.md 🔥🧠
+# ⚡═══════════════════════════════════════════════⚡
+
+> **Aviso de alcance y fuentes**
+> Este documento describe **el proyecto creado en este trabajo** (Streamlit 2, un solo archivo `streamlit_app.py` en la raíz) y **lo separa explícitamente** del resto del repositorio `Alpha-junktoys-backtest-scanner-`, cuyos archivos son **externos al proyecto** pero se nombran y explican porque el proyecto los consume.
+> Todo lo que está marcado como **EXTERNO** proviene de la auditoría previa del repositorio. Todo lo que está marcado como **PROYECTO** proviene del código que se entregó en esta conversación. Lo que no se pudo verificar está marcado explícitamente como **NO VERIFICADO**.
+> Si algún dato contradice el estado real del repo, prevalece el repo.
+
+---
+
+## 0. Separación de responsabilidades
+
+| Categoría | Archivos | Uso |
+|---|---|---|
+| **PROYECTO** (creado en este trabajo) | `streamlit_app.py` (raíz) | Centro de investigación. Descarga artifacts, consolida, genera YAML, guarda estado, hace commit y lanza workflows. |
+| **EXTERNO — consumido** | `scanner_config.yaml`, workflows `scanner_lab.yml` y `scanner_run.yml`, artifacts `scanner-lab-*` y `signals-*` | Datos que el proyecto lee y produce. |
+| **EXTERNO — motor** | `scanner_engine.py`, `scanner_lab.py`, `run_scanner.py`, `WagnerJunkToys4.py` | Motor del scanner y backtester. **No se modifican**. El proyecto genera el YAML que ellos consumen. |
+| **EXTERNO — Streamlit original** | `streamlit_scanner.py` | Visualiza señales. **No se modifica**. El proyecto es independiente. |
+| **EXTERNO — infraestructura** | `requirements.txt`, `.github/workflows/*` | Dependencias y CI. |
+
+---
+
+## 1. Identidad del proyecto
+
+| Campo | Valor |
+|---|---|
+| **Nombre** | DAPS Ω INFINITY SCANNER (Streamlit 2) |
+| **Significado** | *DAPS* = Data·Analysis·Parameters·Signals. *Ω Infinity* = el análisis no se agota en una sola ejecución: cada artifact es evidencia acumulable. |
+| **Filosofía** | La evidencia experimental manda. El YAML se construye a partir de `validation.approved` de los artifacts, nunca de supuestos. |
+| **Objetivo** | Automatizar la cadena artifact → consolidación → `config.yml` → workflow `Scanner Run`. |
+| **Problema que resuelve** | El flujo manual obliga a descargar ZIPs, parsear `research_report.json`, copiar parámetros al YAML y editar el repo a mano. El proyecto lo hace en una sola interfaz. |
+| **Diferencia con un scanner tradicional** | Un scanner tradicional decide y emite señales. DAPS Ω no escanea el mercado: **reconstruye la evidencia del laboratorio** y produce el insumo que el scanner real consume. |
+
+---
+
+## 2. Arquitectura general
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  GitHub Actions: scanner_lab.yml                             │
+│  (cron o manual) → artifact scanner-lab-<run_id>             │
+│  Contiene: research_report.json + scanner_config.yaml       │
+└──────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌──────────────────────────────────────────────────────────────┐
+│  PROYECTO: streamlit_app.py                                  │
+│                                                              │
+│  1) GitHubClient.list_workflow_runs  (filtro fecha/hora)    │
+│  2) GitHubClient.iter_artifacts      (filtro nombre)        │
+│  3) GitHubClient.download_artifact   (ZIP en memoria)       │
+│  4) parse_artifact_zip               (JSON → AssetRecord[]) │
+│  5) build_approved_table / discarded / ranking / history    │
+│     stability / mtf / next_trade                            │
+│  6) build_config → dump_yaml         (esquema exacto)       │
+│  7) Guardar estado (JSON local)                             │
+│  8) GitHubClient.update_repo_file    (commit del YAML)      │
+│  9) GitHubClient.dispatch_workflow   (lanza scanner_run)    │
+└──────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌──────────────────────────────────────────────────────────────┐
+│  GitHub Actions: scanner_run.yml (cron */15 * * * *)         │
+│  Consume scanner_config.yaml → genera signals-<run_id>       │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Árbol del repositorio
+
+```
+Alpha-junktoys-backtest-scanner-/
+│
+├── streamlit_app.py                 ← [PROYECTO] Streamlit 2 (un solo archivo)
+├── DAPS_OMEGA_INFINITY_SCANNER_MASTER_ARCHITECTURE.md  ← [PROYECTO] este doc
+│
+├── streamlit_scanner.py             ← [EXTERNO] Streamlit original
+├── scanner_engine.py                ← [EXTERNO] motor del scanner
+├── scanner_lab.py                   ← [EXTERNO] laboratorio
+├── run_scanner.py                   ← [EXTERNO] CLI (lab/scan)
+├── WagnerJunkToys4.py               ← [EXTERNO] backtester
+├── requirements.txt                 ← [EXTERNO] dependencias
+├── README.md                        ← [EXTERNO]
+│
+├── .github/workflows/
+│   ├── scanner_lab.yml              ← [EXTERNO] produce scanner-lab-*
+│   ├── scanner_run.yml              ← [EXTERNO] cron */15, produce signals-*
+│   └── (otros workflows)            ← [EXTERNO]
+│
+└── (posible) scanner_assistant_v2/  ← [PROYECTO — iteración previa]
+    ├── __init__.py
+    ├── github_client.py
+    ├── artifacts.py
+    ├── consolidate.py
+    ├── yaml_builder.py
+    ├── state_manager.py
+    ├── time_utils.py
+    ├── streamlit_app.py
+    └── manual.py
+```
+
+### 3.1 `streamlit_app.py` — PROYECTO
+
+| Atributo | Detalle |
+|---|---|
+| **Propósito** | Interfaz única de investigación y generación de `config.yml`. |
+| **Responsabilidad** | Descargar artifacts, consolidar, generar YAML, guardar estado, commit y dispatch. |
+| **Quién lo usa** | El operador humano desde Streamlit Cloud o local. |
+| **Quién depende de él** | Nadie del repo. El proyecto es *consumidor*, no proveedor. |
+| **Entradas** | Token PAT classic, owner, repo, filtros de fecha/hora/runner/nombre, rama. |
+| **Salidas** | `config.yml` descargable, JSON de estado local, commit en el repo, `workflow_dispatch`. |
+| **Clases** | `RunArtifact`, `AssetRecord`, `GitHubClient`. |
+| **Funciones principales** | `parse_artifact_zip`, `build_approved_table`, `build_discarded_table`, `build_ranking`, `build_history`, `build_stability_table`, `build_mtf_table`, `select_best_timeframe`, `build_config`, `dump_yaml`, `build_next_trade_table`. |
+| **Importancia** | Es el único archivo del proyecto. Si se elimina, el proyecto desaparece. |
+
+### 3.2 Archivos EXTERNOS consumidos
+
+| Archivo | Propósito | Quién lo usa | Qué rompe si falta |
+|---|---|---|---|
+| `scanner_config.yaml` | Config del scanner que consume `scanner_run.yml`. | `scanner_engine.py`, `scanner_run.yml`. | El `scanner_run` no puede ejecutar. |
+| `.github/workflows/scanner_lab.yml` | Produce `scanner-lab-<run_id>`. | GitHub Actions. | No hay artifacts para analizar. |
+| `.github/workflows/scanner_run.yml` | Cron `*/15 * * * *`. | GitHub Actions. | No se generan señales. |
+| `scanner_engine.py` | Motor: lee config, filtra por `validation.approved`, escanea. | `run_scanner.py`, `streamlit_scanner.py`. | El scanner no funciona. |
+| `scanner_lab.py` | Genera `research_report.json` y `scanner_config.yaml`. | `run_scanner.py lab`. | No hay artifacts nuevos. |
+| `run_scanner.py` | CLI: `lab` / `scan`. | Workflows. | Los workflows fallan. |
+| `WagnerJunkToys4.py` | Backtester. | `scanner_lab.py`. | El lab no puede evaluar activos. |
+| `streamlit_scanner.py` | Streamlit original. | Operador. | No afecta al proyecto. |
+| `requirements.txt` | Dependencias. | Streamlit Cloud, Actions. | La app no arranca. |
+
+### 3.3 `scanner_assistant_v2/` — iteración previa (PROYECTO)
+
+Paquete modular que se entregó antes del archivo único. Su única diferencia funcional es la organización en módulos; la lógica es la misma. Si está en el repo y no se usa, es **código muerto**. El archivo único `streamlit_app.py` lo reemplaza.
+
+---
+
+## 4. Flujo interno
+
+```
+inicio
+  ↓
+token + owner + repo + filtros de fecha/hora/runner/nombre
+  ↓
+GitHubClient.list_workflow_runs(workflow_file, filtros)
+  ↓
+por cada run: list_artifacts_for_run(run.id)
+  ↓
+filtrar artifacts por nombre y no expirados
+  ↓
+por cada artifact: download_artifact(artifact_id) → bytes ZIP
+  ↓
+parse_artifact_zip(bytes, RunArtifact)
+  ├─ _find_member("scanner_config.yaml")  → config
+  ├─ _find_member("research_report.json") → report
+  └─ report["assets"] → AssetRecord[]
+  ↓
+consolidación
+  ├─ build_approved_table(records)
+  ├─ build_discarded_table(records)
+  ├─ build_ranking(approved)
+  ├─ build_history(records, sym, tf)
+  ├─ build_stability_table(records)
+  ├─ build_mtf_table(records)
+  └─ build_next_trade_table(records)
+  ↓
+build_config(records) → dict con esquema exacto
+  ↓
+dump_yaml(config) → string YAML
+  ↓
+UI: st.code / st.dataframe / st.download_button
+  ↓
+[opcional] guardar estado en scanner_assistant_v2_state/state_*.json
+  ↓
+[opcional] update_repo_file("scanner_config.yaml", yaml_text, msg)
+  ↓
+[opcional] dispatch_workflow("scanner_run.yml", ref)
+  ↓
+fin
+```
+
+---
+
+## 5. Dependencias
+
+### 5.1 Internas del proyecto (un solo archivo)
+
+| Componente | Llama a | Importa de |
+|---|---|---|
+| `GitHubClient` | `requests.Session`, `requests.get/put/post` | externas |
+| `parse_artifact_zip` | `zipfile`, `json`, `yaml` | externas |
+| `build_*` | `numpy`, `pandas` | externas |
+| UI Streamlit | `streamlit` | externa |
+
+No hay imports relativos ni paquetes propios. **Este es el motivo por el cual funciona en Streamlit Cloud**: no depende de que `scanner_assistant_v2/` exista.
+
+### 5.2 Relaciones con el repo EXTERNO
+
+| El proyecto... | ...depende de |
+|---|---|
+| Descarga artifacts | `scanner_lab.yml` (produjo los ZIP) |
+| Lee `scanner_config.yaml` y `research_report.json` | esquema de `scanner_lab.py` |
+| Construye YAML | esquema de `scanner_engine.py` |
+| Hace commit | API Contents de GitHub |
+| Lanza scanner | `scanner_run.yml` |
+
+**Si se elimina `scanner_engine.py`**, el proyecto sigue funcionando (solo genera YAML), pero el YAML no sirve para nada.
+**Si se elimina `streamlit_scanner.py`**, el proyecto no se ve afectado.
+**Si se elimina `streamlit_app.py`**, el proyecto desaparece; el repo sigue con su scanner original.
+
+---
+
+## 6. Explicación del YAML
+
+Estructura generada por `build_config(records)` (idéntica al esquema del repo):
+
+```yaml
+meta:
+  version: "1.0"
+  generated_at: <ISO UTC>
+  source: scanner_assistant_v2
+  days: <int>                 # tomado de records[0].config_meta
+  exchange: <str>             # tomado de records[0].config_meta
+  quick: <bool>
+  lab_min_trades: <int>
+global:
+  warmup_bars: 300
+  max_positions: 5
+  top_k_per_day: 5
+  ranking_method: score_ascending
+  risk_per_trade: 0.01
+  min_pf_oos: 1.2
+  require_mtf: false
+  require_profit_lock: false
+modes:
+  manual:   { selection: all_signals,    top_k: null, explainability: true }
+  automatic:{ selection: top_k_per_day,  top_k: 5,   max_positions: 5 }
+assets:
+  <SYMBOL>:
+    enabled: <bool = approved>
+    timeframe: <str>
+    htf: <str|null>
+    threshold: <float>
+    direction: SHORT|LONG
+    tp:          { type, value }
+    sl:          { type, value }
+    profit_lock: { enabled, trigger_pct, offset_pct }
+    trailing:    { enabled, mode, activation_pct, dist_atr }
+    mtf_filter:  { enabled, mode }
+    validation:  <dict completo del artifact>
+```
+
+| Campo | Origen | Efecto en el scanner |
+|---|---|---|
+| `assets.<SYM>.enabled` | `record.approved` | El motor solo escanea si `validation.approved == true`. `enabled` por sí solo no aprueba. |
+| `assets.<SYM>.timeframe` | `record.timeframe` | Cadena única. **No admite lista.** Por eso se elige un timeframe por símbolo. |
+| `assets.<SYM>.direction` | `record.direction` | Dirección operada. |
+| `tp/sl/profit_lock/trailing` | `record.params` | Parámetros de salida. |
+| `validation` | `record.validation` | Se conserva completo para trazabilidad. |
+
+**Regla de selección de timeframe** (`select_best_timeframe`): entre todos los `AssetRecord` aprobados para un símbolo, se elige el de **mayor `exp_oos`**, desempata por `pf_oos` y luego por **menor `pbo`**.
+
+---
+
+## 7. Explicación del Streamlit 2
+
+Páginas del sidebar:
+
+| Página | Consume | Produce | Función |
+|---|---|---|---|
+| **Resumen** | `records`, `approved`, `discarded` | métricas | Conteo global y runs únicos. |
+| **Aprobados** | `build_approved_table` | tabla | Activos/timeframes con `approved == true`. |
+| **Descartados** | `build_discarded_table` | tabla | Motivo del último descarte por activo/timeframe. |
+| **Ranking** | `build_ranking` | tabla | Orden por `Expectancy` OOS descendente. |
+| **Historial** | `build_history(records, sym, tf)` | tabla | Evolución por activo/timeframe. |
+| **Estabilidad** | `build_stability_table` | tabla | Dispersión (std) entre runs. |
+| **Multi Timeframe** | `build_mtf_table` | tabla | Confianza calculada con evidencia. |
+| **Próxima evaluación** | `build_next_trade_table` | tabla | Minutos al cierre de vela y al cron `*/15`. |
+| **YAML y ejecución** | `build_config`, `dump_yaml` | archivo, commit, dispatch | Generación y publicación. |
+| **Manual** | `MANUAL` | texto | Documentación embebida. |
+
+**Botones y acciones**
+
+| Botón | Acción |
+|---|---|
+| `1) Descargar artifacts` | Lista runs + artifacts con filtros, descarga, parsea y guarda `records` en `session_state`. |
+| `2) Guardar estado` | Escribe `scanner_assistant_v2_state/state_<ts>.json`. |
+| `3) Commit config.yml` | `PUT /contents/scanner_config.yaml` con `base64` del YAML. |
+| `4) Lanzar workflow` | `POST /actions/workflows/<file>/dispatches`. |
+
+**Diagnóstico** (expander): muestra `cwd`, listado de archivos y si existe `scanner_assistant_v2/`. Sirve para confirmar el estado real del repo en Streamlit Cloud.
+
+---
+
+## 8. Pipeline del scanner (EXTERNO)
+
+```
+Activo
+  ↓
+Indicadores (en scanner_engine.py)
+  ↓
+MTF filter
+  ↓
+Score
+  ↓
+Filtros (threshold, dirección)
+  ↓
+Validaciones (validation.approved)
+  ↓
+Premium
+  ↓
+Ranking
+  ↓
+Resultado final
+```
+
+> **NO VERIFICADO**: el detalle de cada eslabón vive en `scanner_engine.py`, que no se auditó línea a línea en este trabajo. El proyecto solo consume su **salida** (`validation.approved`) y su **entrada** (`config.yml`).
+
+---
+
+## 9. Sistema de puntuación (EXTERNO)
+
+**NO VERIFICADO**. Los pesos del score viven en `scanner_engine.py` / `config.py`, que son externos al proyecto. Lo único confirmado por la auditoría:
+
+- `global.ranking_method = score_ascending`
+- `validation.wfo_consistency ∈ {HIGH, MEDIUM, LOW, UNKNOWN}`
+- `validation.pbo` se compara contra `0.5` para aprobar
+- `validation.pf_oos` se compara contra `global.min_pf_oos` (default `1.2`)
+
+No se inventan pesos ni fórmulas.
+
+---
+
+## 10. Timeframes
+
+| TF | Minutos | Usado por el proyecto en |
+|---|---|---|
+| `1m` | 1 | `_TF_MIN`, `_TF_ORDER` |
+| `3m` | 3 | idem |
+| `5m` | 5 | idem |
+| `15m` | 15 | idem + cron del scanner |
+| `30m` | 30 | idem |
+| `1h` | 60 | idem |
+| `2h` | 120 | idem |
+| `4h` | 240 | idem |
+| `6h`, `8h`, `12h`, `1d`, `1w` | — | idem |
+
+**Interacción**: el proyecto **no fusiona timeframes**. Los agrupa por `symbol` para la tabla MTF. El YAML elige uno por símbolo (`select_best_timeframe`). La fusión real ocurre dentro de `scanner_engine.py` cuando aplica `mtf_filter`.
+
+---
+
+## 11. Sistema Premium (EXTERNO)
+
+**NO VERIFICADO**. No existe en el proyecto. El campo `validation` se conserva íntegro en el YAML por si el motor lo consume, pero el proyecto no decide premium.
+
+---
+
+## 12. Sistema de alertas (EXTERNO)
+
+**NO VERIFICADO**. Vive en `scanner_run.yml` + `scanner_engine.py`. El proyecto solo dispara el workflow; no genera alertas.
+
+---
+
+## 13. Configuración
+
+El proyecto **no tiene `config.py`**. Su configuración es:
+
+| Fuente | Qué aporta |
+|---|---|
+| Sidebar de Streamlit | token, owner, repo, workflow, fechas, horas, runner, nombre de artifact |
+| `records[0].config_meta` | `days`, `exchange`, `quick`, `lab_min_trades` (se copian al `meta` del YAML) |
+| Constantes del archivo | `_TF_MIN`, `_TF_ORDER`, `_WFO_RANK`, umbrales `1.2` y `0.5` |
+| Valores por defecto | `default_config()` → bloque `global` y `modes` |
+
+---
+
+## 14. GitHub Actions (EXTERNO)
+
+| Workflow | Disparador | Produce | Consume |
+|---|---|---|---|
+| `scanner_lab.yml` | manual / cron | `scanner-lab-<run_id>` | config del lab |
+| `scanner_run.yml` | cron `*/15 * * * *` / manual | `signals-<run_id>` | `scanner_config.yaml` |
+
+El proyecto **lee** los artifacts de `scanner_lab.yml` y **dispara** `scanner_run.yml` vía `workflow_dispatch`. Requiere PAT classic con scopes **`repo`** y **`workflow`**.
+
+---
+
+## 15. Artefactos
+
+| Artifact | Generado por | Consumido por | Contenido |
+|---|---|---|---|
+| `scanner-lab-<run_id>` | `scanner_lab.yml` | `streamlit_app.py` (proyecto) | `scanner_config.yaml`, `research_report.json`, `scanner_results.csv`, `trade_knowledge_database.csv` |
+| `signals-<run_id>` | `scanner_run.yml` | operador | `signals.json` |
+
+Retención: 30 días (por defecto GitHub). Los expirados se filtran en `iter_artifacts` con `if art.get("expired"): continue`.
+
+---
+
+## 16. Reparación del sistema
+
+### 16.1 Qué revisar primero
+
+1. **Diagnóstico del sidebar**: `cwd`, listado de archivos, existencia de `scanner_assistant_v2/`.
+2. **Token**: si `403`, revisar scopes (`repo`, `workflow`) o rate limit.
+3. **Filtros**: si no hay artifacts, ampliar rango de fechas o vaciar filtros.
+4. **`parse_artifact_zip`**: si un artifact falla, el warning indica cuál.
+
+### 16.2 Archivos críticos
+
+| Archivo | Crítico para |
+|---|---|
+| `streamlit_app.py` | el proyecto completo |
+| `requirements.txt` | arranque en Cloud |
+| `scanner_lab.yml` | fuente de artifacts |
+| `scanner_run.yml` | destino del YAML |
+| `scanner_engine.py` | que el YAML tenga sentido |
+
+### 16.3 Reconstrucción
+
+1. Restaurar `streamlit_app.py` (este documento describe su contenido exacto).
+2. Verificar `requirements.txt` con `streamlit`, `requests`, `pyyaml`, `pandas`, `numpy`.
+3. Reboot de la app en Streamlit Cloud.
+4. Descargar artifacts del 30/12/2026 para validar el flujo.
+
+---
+
+## 17. Extensión futura
+
+| Quiero añadir... | Dónde | Sin romper porque... |
+|---|---|---|
+| Nuevo indicador | `scanner_engine.py` (EXTERNO) | el proyecto no depende de indicadores |
+| Nuevo exchange | `meta.exchange` en el YAML | el proyecto lo copia de `records[0].config_meta` |
+| Nuevo timeframe | `_TF_MIN` y `_TF_ORDER` en `streamlit_app.py` | son listas explícitas |
+| Nuevo filtro de artifacts | `iter_artifacts` en `GitHubClient` | es un parámetro nuevo |
+| Nuevo panel | `page == "..."` en la sección UI | patrón `elif` aditivo |
+| Nuevo campo en YAML | `asset_from_record` | dict aditivo |
+
+---
+
+## 18. Glosario
+
+| Término | Significado |
+|---|---|
+| **Artifact** | ZIP que GitHub Actions adjunta a un run. |
+| **Run** | Ejecución de un workflow. Tiene `run_id` y `run_number`. |
+| **PF_oos** | Profit Factor out-of-sample. |
+| **WR_oos** | Win Rate out-of-sample. |
+| **Exp_oos** | Expectancy out-of-sample. |
+| **PBO** | Probability of Backtest Overfitting. |
+| **DSR** | Deflated Sharpe Ratio. |
+| **WFO** | Walk-Forward Optimization. `wfo_consistency` ∈ {HIGH, MEDIUM, LOW, UNKNOWN}. |
+| **`validation.approved`** | Booleano que decide si el activo pasa al scanner. |
+| **`select_best_timeframe`** | Función del proyecto: un timeframe por símbolo. |
+| **PAT classic** | Personal Access Token con scopes `repo` y `workflow`. |
+| **`workflow_dispatch`** | Endpoint de la API para lanzar un workflow manualmente. |
+
+---
+
+## 19. Resumen ejecutivo (5 minutos)
+
+1. `scanner_lab.yml` corre, produce `scanner-lab-<run_id>` con `research_report.json` y `scanner_config.yaml`.
+2. `streamlit_app.py` descarga todos los artifacts de un rango de fechas, los parsea y los convierte en `AssetRecord[]`.
+3. Consolida: aprobados, descartados, ranking, historial, estabilidad, MTF y próxima evaluación.
+4. Genera `config.yml` con el esquema exacto del repo, eligiendo un timeframe por activo.
+5. Opcionalmente guarda estado, hace commit de `scanner_config.yaml` y lanza `scanner_run.yml`.
+6. El scanner real consume el YAML y produce `signals-<run_id>`.
+
+---
+
+## 20. Conclusión
+
+La arquitectura está organizada en **dos capas con contrato explícito**:
+
+- **Capa de evidencia** (`scanner_lab.yml` + artifacts): produce datos crudos.
+- **Capa de decisión** (este proyecto + `streamlit_app.py`): transforma evidencia en configuración.
+
+El contrato entre ambas es el **esquema de `research_report.json`** y el **esquema de `scanner_config.yaml`**. El proyecto no modifica ni el uno ni el otro: los respeta. Por eso puede evolucionar sin romper el motor.
+
+La decisión de consolidar todo en **un solo archivo** `streamlit_app.py` no es estética: es la única forma de que Streamlit Cloud ejecute la app sin depender de que un paquete propio esté correctamente empaquetado. Streamlit Cloud trata el entry point como script (`__main__`), y los imports relativos fallan. Un archivo único elimina esa clase entera de errores (`ImportError: attempted relative import`, `ModuleNotFoundError: scanner_assistant_v2`).
+
+La decisión de **elegir un timeframe por activo** en el YAML no es una limitación del proyecto, sino del motor: `scanner_engine.py` lee `assets[symbol]["timeframe"]` como cadena única. El proyecto reporta la evidencia multi-timeframe en su propia página, pero no puede representarla en el YAML sin modificar el motor. Se prefirió la compatibilidad total.
+
+La decisión de **no incluir el score, premium ni alertas** en el proyecto es deliberada: viven en `scanner_engine.py` y `config.py`, que son externos. El proyecto consume su salida (`validation.approved`) y produce su entrada (`config.yml`). Mezclar responsabilidades habría roto el contrato.
+
+**Ventajas de esta estructura**
+
+- Un solo archivo que falla o funciona: fácil de desplegar y de depurar.
+- Cero acoplamiento con el empaquetado de Python.
+- El YAML generado es idéntico al que espera el motor.
+- La evidencia multi-timeframe no se pierde: se reporta.
+- El proyecto no puede romper el scanner: solo le pasa configuración.
+
+**Limitaciones explícitas**
+
+- Score, premium, alertas y pesos no están documentados aquí porque no están en el proyecto ni se auditaron línea a línea.
+- La fusión real de timeframes ocurre dentro de `scanner_engine.py`; el proyecto solo agrupa y elige.
+- La confianza MTF es una medida heurística basada en evidencia observable (nº de timeframes, PF/PBO/WFO), no un score compuesto.
+
+---
+
+*Fin del documento. Cualquier cambio en el esquema de `research_report.json` o `scanner_config.yaml` invalida las secciones 6, 8 y 15 y obliga a actualizar este archivo.*
