@@ -1,4 +1,4 @@
-name: Alpha Backtest Lab — Verify Config
+name: Alpha Backtest Lab — Scanner Logic
 
 on:
   workflow_dispatch:
@@ -20,6 +20,14 @@ on:
         description: "Exchange (auto|binance|bybit|okx)"
         required: false
         default: "auto"
+      mtf_trend_ema:
+        description: "EMA para modo trend del filtro MTF"
+        required: false
+        default: "200"
+      mtf_score_threshold:
+        description: "Umbral de score HTF para modo score"
+        required: false
+        default: "50"
 
 jobs:
   verify:
@@ -42,10 +50,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Verify scanner_config.yaml exists
+      - name: Verify scanner_config.yaml
         run: |
           if [ ! -f scanner_config.yaml ]; then
-            echo "ERROR: scanner_config.yaml no encontrado en la raíz"
+            echo "ERROR: scanner_config.yaml no encontrado"
             exit 1
           fi
           echo "Config presente:"
@@ -57,6 +65,8 @@ jobs:
           DAYS_CAP: ${{ inputs.days_cap }}
           INCLUDE_REJECTED: ${{ inputs.include_rejected }}
           EXCHANGE: ${{ inputs.exchange }}
+          MTF_TREND_EMA: ${{ inputs.mtf_trend_ema }}
+          MTF_SCORE_THRESHOLD: ${{ inputs.mtf_score_threshold }}
         run: |
           ARGS="--config scanner_config.yaml --exchange $EXCHANGE --output-dir results/alpha_backtest_lab"
           if [ -n "$ASSETS" ]; then
