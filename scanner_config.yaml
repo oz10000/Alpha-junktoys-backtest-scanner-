@@ -1,0 +1,560 @@
+meta:
+  version: '1.0'
+  generated_at: '2027-01-01T12:33:58.578091+00:00'
+  source: scanner_assistant_v2
+  days: 900
+  exchange: auto
+  quick: false
+  lab_min_trades: 30
+global:
+  warmup_bars: 300
+  max_positions: 5
+  top_k_per_day: 5
+  ranking_method: score_ascending
+  risk_per_trade: 0.01
+  min_pf_oos: 1.2
+  require_mtf: false
+  require_profit_lock: false
+modes:
+  manual:
+    selection: all_signals
+    top_k: null
+    explainability: true
+  automatic:
+    selection: top_k_per_day
+    top_k: 5
+    max_positions: 5
+assets:
+  BTC:
+    enabled: true
+    timeframe: 4h
+    htf: null
+    threshold: 41.64
+    direction: SHORT
+    tp:
+      type: rr
+      value: 8.0
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.2
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 222
+      pf_oos: 4.809
+      wr_oos: 5.0
+      n_oos: 40
+      exp_oos: 77.104
+      dd_oos: 7.59
+      pf_is: 1.356
+      n_is: 189
+      pbo: 0.46
+      dsr: 0.0
+      mc_pf_p05: 0.715
+      bootstrap_exp_p05: -7.229
+      wfo_consistency: HIGH
+      below_min_trades: false
+      approved: true
+      reason: OK
+  BCH:
+    enabled: true
+    timeframe: 3m
+    htf: null
+    threshold: 20.0
+    direction: SHORT
+    tp:
+      type: pct
+      value: 0.4
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.2
+      offset_pct: 0.1
+    trailing:
+      enabled: true
+      mode: activation
+      activation_pct: 0.3
+      dist_atr: 1.5
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 53
+      pf_oos: 2.47
+      wr_oos: 63.64
+      n_oos: 11
+      exp_oos: 10.232
+      dd_oos: 0.69
+      pf_is: 1.014
+      n_is: 42
+      pbo: 0.067
+      dsr: 0.0
+      mc_pf_p05: 0.72
+      bootstrap_exp_p05: -4.1
+      wfo_consistency: UNKNOWN
+      below_min_trades: false
+      approved: true
+      reason: OK
+  HBAR:
+    enabled: true
+    timeframe: 30m
+    htf: null
+    threshold: 41.2
+    direction: SHORT
+    tp:
+      type: rr
+      value: 8.0
+    sl:
+      type: atr
+      value: 3.0
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.7
+      offset_pct: 0.2
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 396
+      pf_oos: 3.021
+      wr_oos: 80.0
+      n_oos: 65
+      exp_oos: 84.4
+      dd_oos: 5.85
+      pf_is: 0.942
+      n_is: 332
+      pbo: 0.472
+      dsr: 0.0
+      mc_pf_p05: 0.824
+      bootstrap_exp_p05: -10.363
+      wfo_consistency: MEDIUM
+      below_min_trades: false
+      approved: true
+      reason: OK
+  DOT:
+    enabled: true
+    timeframe: 1h
+    htf: null
+    threshold: 47.42
+    direction: SHORT
+    tp:
+      type: rr
+      value: 8.0
+    sl:
+      type: atr
+      value: 3.0
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.7
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 290
+      pf_oos: 6.591
+      wr_oos: 19.44
+      n_oos: 36
+      exp_oos: 207.447
+      dd_oos: 9.38
+      pf_is: 1.138
+      n_is: 258
+      pbo: 0.135
+      dsr: 0.0
+      mc_pf_p05: 0.866
+      bootstrap_exp_p05: -9.422
+      wfo_consistency: HIGH
+      below_min_trades: false
+      approved: true
+      reason: OK
+  ATOM:
+    enabled: true
+    timeframe: 4h
+    htf: null
+    threshold: 47.0
+    direction: SHORT
+    tp:
+      type: rr
+      value: 0.25
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.2
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 775
+      pf_oos: 3.021
+      wr_oos: 42.67
+      n_oos: 150
+      exp_oos: 38.324
+      dd_oos: 7.45
+      pf_is: 2.009
+      n_is: 625
+      pbo: 0.317
+      dsr: 0.0
+      mc_pf_p05: 1.692
+      bootstrap_exp_p05: 22.489
+      wfo_consistency: LOW
+      below_min_trades: false
+      approved: true
+      reason: OK
+  UNI:
+    enabled: true
+    timeframe: 15m
+    htf: 4h
+    threshold: 34.58
+    direction: SHORT
+    tp:
+      type: rr
+      value: 8.0
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.3
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: true
+      mode: trend
+    validation:
+      n_trades: 250
+      pf_oos: 4.869
+      wr_oos: 10.53
+      n_oos: 57
+      exp_oos: 108.189
+      dd_oos: 4.11
+      pf_is: 1.568
+      n_is: 193
+      pbo: 0.429
+      dsr: 0.0
+      mc_pf_p05: 1.203
+      bootstrap_exp_p05: 5.58
+      wfo_consistency: MEDIUM
+      below_min_trades: false
+      approved: true
+      reason: OK
+  PEPE:
+    enabled: true
+    timeframe: 15m
+    htf: null
+    threshold: 34.62
+    direction: SHORT
+    tp:
+      type: rr
+      value: 8.0
+    sl:
+      type: atr
+      value: 2.0
+    profit_lock:
+      enabled: true
+      trigger_pct: 1.0
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 574
+      pf_oos: 2.144
+      wr_oos: 12.61
+      n_oos: 111
+      exp_oos: 58.673
+      dd_oos: 14.75
+      pf_is: 1.236
+      n_is: 463
+      pbo: 0.46
+      dsr: 0.0
+      mc_pf_p05: 1.052
+      bootstrap_exp_p05: 3.274
+      wfo_consistency: MEDIUM
+      below_min_trades: false
+      approved: true
+      reason: OK
+  ONDO:
+    enabled: true
+    timeframe: 4h
+    htf: null
+    threshold: 41.61
+    direction: SHORT
+    tp:
+      type: rr
+      value: 1.5
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.7
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 304
+      pf_oos: 5.503
+      wr_oos: 15.79
+      n_oos: 57
+      exp_oos: 129.619
+      dd_oos: 8.89
+      pf_is: 1.264
+      n_is: 247
+      pbo: 0.294
+      dsr: 0.0
+      mc_pf_p05: 1.011
+      bootstrap_exp_p05: 1.008
+      wfo_consistency: LOW
+      below_min_trades: false
+      approved: true
+      reason: OK
+  ETC:
+    enabled: true
+    timeframe: 1h
+    htf: null
+    threshold: 38.75
+    direction: SHORT
+    tp:
+      type: rr
+      value: 3.0
+    sl:
+      type: atr
+      value: 3.0
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.3
+      offset_pct: 0.2
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 313
+      pf_oos: 5.0
+      wr_oos: 96.55
+      n_oos: 58
+      exp_oos: 76.83
+      dd_oos: 10.93
+      pf_is: 1.211
+      n_is: 255
+      pbo: 0.5
+      dsr: 0.0
+      mc_pf_p05: 0.949
+      bootstrap_exp_p05: -1.764
+      wfo_consistency: HIGH
+      below_min_trades: false
+      approved: true
+      reason: OK
+  RENDER:
+    enabled: true
+    timeframe: 4h
+    htf: null
+    threshold: 44.23
+    direction: SHORT
+    tp:
+      type: rr
+      value: 2.0
+    sl:
+      type: atr
+      value: 3.0
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.7
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 312
+      pf_oos: 6.052
+      wr_oos: 15.69
+      n_oos: 51
+      exp_oos: 176.861
+      dd_oos: 16.37
+      pf_is: 0.932
+      n_is: 259
+      pbo: 0.278
+      dsr: 0.0
+      mc_pf_p05: 0.723
+      bootstrap_exp_p05: -28.744
+      wfo_consistency: MEDIUM
+      below_min_trades: false
+      approved: true
+      reason: OK
+  XTZ:
+    enabled: true
+    timeframe: 1h
+    htf: null
+    threshold: 35.9
+    direction: SHORT
+    tp:
+      type: rr
+      value: 8.0
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.2
+      offset_pct: 0.1
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 329
+      pf_oos: 9.062
+      wr_oos: 10.0
+      n_oos: 60
+      exp_oos: 128.873
+      dd_oos: 7.96
+      pf_is: 2.543
+      n_is: 269
+      pbo: 0.194
+      dsr: 0.0
+      mc_pf_p05: 1.82
+      bootstrap_exp_p05: 32.103
+      wfo_consistency: LOW
+      below_min_trades: false
+      approved: true
+      reason: OK
+  GRT:
+    enabled: true
+    timeframe: 4h
+    htf: null
+    threshold: 38.16
+    direction: SHORT
+    tp:
+      type: rr
+      value: 1.0
+    sl:
+      type: atr
+      value: 2.5
+    profit_lock:
+      enabled: false
+      trigger_pct: 0.0
+      offset_pct: 0.0
+    trailing:
+      enabled: false
+      mode: none
+      activation_pct: 0.0
+      dist_atr: 0.0
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 106
+      pf_oos: 3.387
+      wr_oos: 73.91
+      n_oos: 23
+      exp_oos: 338.894
+      dd_oos: 12.98
+      pf_is: 1.484
+      n_is: 83
+      pbo: 0.218
+      dsr: 0.0
+      mc_pf_p05: 1.229
+      bootstrap_exp_p05: 70.833
+      wfo_consistency: UNKNOWN
+      below_min_trades: false
+      approved: true
+      reason: OK
+  SAND:
+    enabled: true
+    timeframe: 5m
+    htf: null
+    threshold: 20.0
+    direction: SHORT
+    tp:
+      type: rr
+      value: 1.5
+    sl:
+      type: pct
+      value: 1.0
+    profit_lock:
+      enabled: true
+      trigger_pct: 0.2
+      offset_pct: 0.1
+    trailing:
+      enabled: true
+      mode: activation
+      activation_pct: 0.7
+      dist_atr: 1.2
+    mtf_filter:
+      enabled: false
+      mode: none
+    validation:
+      n_trades: 50
+      pf_oos: 3.423
+      wr_oos: 47.06
+      n_oos: 17
+      exp_oos: 35.21
+      dd_oos: 1.16
+      pf_is: 0.436
+      n_is: 33
+      pbo: 0.179
+      dsr: 0.0
+      mc_pf_p05: 0.461
+      bootstrap_exp_p05: -20.365
+      wfo_consistency: UNKNOWN
+      below_min_trades: false
+      approved: true
+      reason: OK
