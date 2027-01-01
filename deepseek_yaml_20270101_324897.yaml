@@ -1,0 +1,82 @@
+name: Alpha Backtest Lab — Verify Config
+
+on:
+  workflow_dispatch:
+    inputs:
+      assets:
+        description: "Filtro de activos (csv). Vacío = todos los enabled/approved"
+        required: false
+        default: ""
+      days_cap:
+        description: "Override days cap (0 = usar cap por timeframe)"
+        required: false
+        default: "0"
+      include_rejected:
+        description: "Incluir assets con validation.approved=false"
+        required: false
+        type: boolean
+        default: false
+      exchange:
+        description: "Exchange (auto|binance|bybit|okx)"
+        required: false
+        default: "auto"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify scanner_config.yaml exists
+        run: |
+          if [ ! -f scanner_config.yaml ]; then
+            echo "ERROR: scanner_config.yaml no encontrado en la raíz"
+            exit 1
+          fi
+          echo "Config presente:"
+          head -30 scanner_config.yaml
+
+      - name: Run Alpha Backtest Lab
+        env:
+          ASSETS: ${{ inputs.assets }}
+          DAYS_CAP: ${{ inputs.days_cap }}
+          INCLUDE_REJECTED: ${{ inputs.include_rejected }}
+          EXCHANGE: ${{ inputs.exchange }}
+        run: |
+          ARGS="--config scanner_config.yaml --exchange $EXCHANGE --output-dir results/alpha_backtest_lab"
+          if [ -n "$ASSETS" ]; then
+            ARGS="$ARGS --assets $ASSETS"
+          fi
+          if [ "$DAYS_CAP" != "0" ] && [ -n "$DAYS_CAP" ]; then
+            ARGS="$ARGS --days-cap $DAYS_CAP"
+          fi
+          if [ "$INCLUDE_REJECTED" = "true" ]; then
+            ARGS="$ARGS --include-rejected"
+          fi
+          echo "Running: python AlphaBacktestLab.py $ARGS"
+          python AlphaBacktestLab.py $ARGS
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-backtest-verify-${{ github.run_id }}
+          path: |
+            results/alpha_backtest_lab/
+            cache/
+          retention-days: 30
