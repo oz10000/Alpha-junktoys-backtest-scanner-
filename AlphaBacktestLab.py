@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AlphaBacktestLab.py — Validador de scanner_config.yaml
-=======================================================
-Lee scanner_config.yaml (generado desde artifacts) y ejecuta un backtest
-por activo respetando timeframes, TP, SL, Profit Lock, Trailing y MTF
-exactos de cada uno. Reporta métricas full y OOS, y las compara con el
-bloque validation del propio config.
+AlphaBacktestLab.py — Backtester con lógica EXACTA del Scanner
+==============================================================
+Replica:
+  · Dog Score (5 componentes, pesos 25/25/20/15/15)
+  · Filtro Multi-Timeframe (trend, score, score+trend)
+  · Simulación de salidas (TP, SL, Profit Lock, Trailing)
+  · Métricas full / IS / OOS y comparación con validation del lab
 
+Lee scanner_config.yaml y procesa cada activo con SUS parámetros.
 No modifica ningún archivo existente del repositorio.
 """
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import math
 import os
@@ -45,7 +46,13 @@ RESULTS_DIR = os.path.join(BASE_DIR, "results", "alpha_backtest_lab")
 os.makedirs(CACHE_DIR, exist_ok=True)
 os.makedirs(RESULTS_DIR, exist_ok=True)
 
-# Cap de días por timeframe (API + rendimiento)
+# ═════════════════════════════════════════════════════════════════════════
+# CONSTANTES DEL FILTRO MTF (ajustables si el motor real usa otros valores)
+# ═════════════════════════════════════════════════════════════════════════
+MTF_TREND_EMA = 200          # EMA para determinar tendencia en HTF
+MTF_SCORE_THRESHOLD = 50.0   # Score HTF < 50 = sesgo bajista (para SHORT)
+
+# Cap de días por timeframe
 DAYS_CAP = {
     "1m": 3, "3m": 7, "5m": 14, "15m": 30,
     "30m": 60, "1h": 180, "2h": 180, "4h": 720,
@@ -104,7 +111,8 @@ def _fetch_binance(base_sym, days, interval="1m"):
     limit, end, rows = 1000, int(time.time() * 1000), []
     target = min(days * 1440, 200000)
     while len(rows) < target:
-        data = _http_json(base, {"symbol": pair, "interval": interval, "limit": limit, "endTime": end})
+        data = _http_json(base, {"symbol": pair, "interval": interval,
+                                  "limit": limit, "endTime": end})
         if not data:
             break
         for k in data:
@@ -303,8 +311,8 @@ def to_score(raw, window=500, min_periods=100, sd_floor=1e-6):
     return (50 + 50 * safe_tanh(z * 0.7)).fillna(50.0)
 
 
-def compute_score(df):
-    n = len(df)
+def compute_dog_score(df):
+    """Dog Score: 5 componentes, pesos 25/25/20/15/15."""
     close = df["close"].astype(float).values
     atr_arr = atr_calc(df, 14)
     rsi_arr = rsi_calc(close, 14).values
@@ -334,7 +342,60 @@ def compute_score(df):
 
 
 # ═════════════════════════════════════════════════════════════════════════
-# SIMULADOR (SHORT, con TP/SL/PL/Trailing exactos del config)
+# FILTRO MULTI-TIMEFRAME (réplica de mtf_filter del Scanner)
+# ═════════════════════════════════════════════════════════════════════════
+def compute_htf_indicators(df_htf):
+    """Añade score y EMA(MTF_TREND_EMA) al dataframe HTF."""
+    out = compute_dog_score(df_htf)
+    out["ema_trend"] = out["close"].astype(float).ewm(
+        span=MTF_TREND_EMA, adjust=False
+    ).mean()
+    return out
+
+
+def mtf_filter_pass(signal_idx, df_ltf, df_htf, mtf_cfg):
+    """
+    Aplica el filtro MTF. Devuelve True si la señal pasa.
+
+    Modos:
+      - trend:      precio HTF < EMA(200) → tendencia bajista (para SHORT)
+      - score:      score HTF < 50 → sesgo bajista
+      - score+trend: ambos
+      - none:       no filtra
+    """
+    mode = (mtf_cfg or {}).get("mode", "none")
+    if mode == "none" or df_htf is None or len(df_htf) < 50:
+        return True
+
+    # Alinear timestamp: buscar la vela HTF que contiene signal_idx
+    ts = df_ltf["timestamp"].iloc[signal_idx]
+    htf_idx = df_htf["timestamp"].searchsorted(ts, side="right") - 1
+    if htf_idx < 0 or htf_idx >= len(df_htf):
+        return False
+
+    htf_row = df_htf.iloc[htf_idx]
+    trend_ok = True
+    score_ok = True
+
+    if "trend" in mode:
+        # Para SHORT: precio < EMA → tendencia bajista
+        trend_ok = float(htf_row["close"]) < float(htf_row["ema_trend"])
+
+    if "score" in mode:
+        # Para SHORT: score HTF bajo → sesgo bajista
+        score_ok = float(htf_row["score"]) < MTF_SCORE_THRESHOLD
+
+    if mode == "trend":
+        return trend_ok
+    if mode == "score":
+        return score_ok
+    if mode == "score+trend":
+        return trend_ok and score_ok
+    return True
+
+
+# ═════════════════════════════════════════════════════════════════════════
+# SIMULADOR (exacto al YAML: TP, SL, Profit Lock, Trailing)
 # ═════════════════════════════════════════════════════════════════════════
 def simulate_short(df, entry_idx, entry_price, atr_val, p):
     sl_type = p["sl_type"]
@@ -355,6 +416,7 @@ def simulate_short(df, entry_idx, entry_price, atr_val, p):
         stop = entry_price + sl_value * atr_val
     else:
         stop = entry_price * (1 + sl_value / 100.0)
+
     # TP inicial
     if tp_type == "rr":
         risk = stop - entry_price
@@ -374,7 +436,6 @@ def simulate_short(df, entry_idx, entry_price, atr_val, p):
         bars_held = i - entry_idx
         high = float(df["high"].iloc[i])
         low = float(df["low"].iloc[i])
-        close = float(df["close"].iloc[i])
 
         if low < best_price:
             best_price = low
@@ -478,24 +539,35 @@ def compute_metrics(trades):
 
 
 # ═════════════════════════════════════════════════════════════════════════
-# EJECUCIÓN POR ACTIVO
+# EJECUCIÓN POR ACTIVO (con filtro MTF)
 # ═════════════════════════════════════════════════════════════════════════
 def run_asset(symbol, asset_cfg, meta, days_cap_override=0, exchange="auto"):
     tf = asset_cfg["timeframe"]
     direction = asset_cfg.get("direction", "SHORT")
     threshold = float(asset_cfg.get("threshold", 20.0))
+    htf = asset_cfg.get("htf")
+    mtf_cfg = asset_cfg.get("mtf_filter", {}) or {}
+
     days_cfg = int(meta.get("days", 900))
     cap = DAYS_CAP.get(tf, 180)
     days = min(days_cfg, cap)
     if days_cap_override and days_cap_override > 0:
         days = min(days, days_cap_override)
 
-    df = fetch_data(symbol, days, interval=tf, exchange=exchange)
-    if df is None or len(df) < 200:
+    df_ltf = fetch_data(symbol, days, interval=tf, exchange=exchange)
+    if df_ltf is None or len(df_ltf) < 200:
         return {"symbol": symbol, "timeframe": tf, "error": "no_data",
                 "days_used": days}
 
-    df = compute_score(df)
+    df_ltf = compute_dog_score(df_ltf)
+
+    # Cargar HTF si el filtro MTF está activo
+    df_htf = None
+    if mtf_cfg.get("enabled", False) and htf:
+        days_htf = min(days_cfg, DAYS_CAP.get(htf, 720))
+        df_htf_raw = fetch_data(symbol, days_htf, interval=htf, exchange=exchange)
+        if df_htf_raw is not None and len(df_htf_raw) > 50:
+            df_htf = compute_htf_indicators(df_htf_raw)
 
     p = {
         "sl_type": asset_cfg["sl"]["type"],
@@ -514,17 +586,23 @@ def run_asset(symbol, asset_cfg, meta, days_cap_override=0, exchange="auto"):
 
     warmup = int(meta.get("warmup_bars", 300))
     trades_full, trades_is, trades_oos = [], [], []
-    split_idx = int(len(df) * 0.6)
+    split_idx = int(len(df_ltf) * 0.6)
 
     i = warmup
-    while i < len(df) - 1:
-        if df["score"].iloc[i] >= threshold:
-            ep = float(df["close"].iloc[i])
-            av = float(df["atr"].iloc[i]) if not pd.isna(df["atr"].iloc[i]) else ep * 0.01
+    while i < len(df_ltf) - 1:
+        if df_ltf["score"].iloc[i] >= threshold:
+            # Aplicar filtro MTF
+            if not mtf_filter_pass(i, df_ltf, df_htf, mtf_cfg):
+                i += 1
+                continue
+
+            ep = float(df_ltf["close"].iloc[i])
+            av = float(df_ltf["atr"].iloc[i]) if not pd.isna(df_ltf["atr"].iloc[i]) else ep * 0.01
             if av <= 0:
                 i += 1
                 continue
-            t = simulate_short(df, i, ep, av, p)
+
+            t = simulate_short(df_ltf, i, ep, av, p)
             trades_full.append(t)
             if t["entry_idx"] < split_idx:
                 trades_is.append(t)
@@ -543,10 +621,12 @@ def run_asset(symbol, asset_cfg, meta, days_cap_override=0, exchange="auto"):
     return {
         "symbol": symbol,
         "timeframe": tf,
+        "htf": htf,
         "days_used": days,
-        "bars": len(df),
+        "bars": len(df_ltf),
         "direction": direction,
         "threshold": threshold,
+        "mtf_mode": mtf_cfg.get("mode", "none") if mtf_cfg.get("enabled") else "none",
         "params": p,
         "full": full,
         "is": is_m,
@@ -571,10 +651,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="scanner_config.yaml")
     ap.add_argument("--assets", default="", help="csv de símbolos (vacío=todos)")
-    ap.add_argument("--include-rejected", action="store_true",
-                    help="incluir assets con validation.approved=false")
-    ap.add_argument("--days-cap", type=int, default=0,
-                    help="override days cap (0=usar cap por TF)")
+    ap.add_argument("--include-rejected", action="store_true")
+    ap.add_argument("--days-cap", type=int, default=0)
     ap.add_argument("--exchange", default="auto")
     ap.add_argument("--output-dir", default=RESULTS_DIR)
     args = ap.parse_args()
@@ -607,10 +685,14 @@ def main():
 
     print(f"[AlphaBacktestLab] {len(targets)} assets a procesar")
     print(f"[AlphaBacktestLab] meta.days={meta.get('days')} warmup={meta.get('warmup_bars')}")
+    print(f"[AlphaBacktestLab] MTF_TREND_EMA={MTF_TREND_EMA} "
+          f"MTF_SCORE_THRESHOLD={MTF_SCORE_THRESHOLD}")
 
     rows = []
     for idx, (sym, acfg) in enumerate(targets, 1):
-        print(f"[{idx}/{len(targets)}] {sym} ({acfg.get('timeframe')})...", end="", flush=True)
+        print(f"[{idx}/{len(targets)}] {sym} ({acfg.get('timeframe')}"
+              f"{', MTF=' + acfg.get('mtf_filter', {}).get('mode', '') if acfg.get('mtf_filter', {}).get('enabled') else ''})...",
+              end="", flush=True)
         try:
             res = run_asset(sym, acfg, meta,
                             days_cap_override=args.days_cap,
@@ -630,7 +712,6 @@ def main():
         oos = res["oos"]
         lab = res["lab"]
 
-        # Delta OOS vs lab
         def _d(a, b):
             if a is None or b is None:
                 return None
@@ -642,6 +723,8 @@ def main():
         rows.append({
             "symbol": sym,
             "timeframe": res["timeframe"],
+            "htf": res["htf"],
+            "mtf_mode": res["mtf_mode"],
             "days_used": res["days_used"],
             "bars": res["bars"],
             "threshold": res["threshold"],
@@ -687,12 +770,13 @@ def main():
         json.dump({"generated_at": datetime.now(timezone.utc).isoformat(),
                    "config": args.config,
                    "n_assets": len(rows),
+                   "mtf_trend_ema": MTF_TREND_EMA,
+                   "mtf_score_threshold": MTF_SCORE_THRESHOLD,
                    "rows": rows}, fh, indent=2, default=str)
 
     print(f"\n[AlphaBacktestLab] CSV → {csv_path}")
     print(f"[AlphaBacktestLab] JSON → {json_path}")
 
-    # Resumen global
     valid = [r for r in rows if "error" not in r]
     if valid:
         avg_pf = np.mean([r["full_pf"] for r in valid])
