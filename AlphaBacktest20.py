@@ -34,7 +34,7 @@ import os
 import sys
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
@@ -469,6 +469,15 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
     Simula todas las operaciones de forma vectorizada.
     Devuelve DataFrame con columnas: exit_idx, exit_price, exit_reason,
     bars_held, pnl_pct, pnl_pct_net, mfe_pct, mae_pct.
+
+    Notas de indexación (FIX v2):
+      · `idx`     = índices de trades vivos y con datos en la barra b.
+      · `still`   = máscara booleana de tamaño len(idx): alive[idx].
+      · `j`       = idx[still]: índices absolutos de trades aún vivos.
+      · `active`  = trail_active[j]: máscara de tamaño len(j).
+      · `jj`      = j[active]: índices absolutos de trades en trailing activo.
+      · Para leer high/low de trades concretos se usa H[jj, b] / L[jj, b]
+        (o high[still][active]) — NUNCA high[active] sobre el array de idx.
     """
     n = paths.n_trades
     if n == 0:
@@ -491,7 +500,7 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
     stop = entry * (1.0 + params.sl_pct / 100.0) if flags.use_sl else np.full(n, np.inf)
     target = entry * (1.0 - params.tp_pct / 100.0) if flags.use_tp else np.full(n, -np.inf)
 
-    if params.atr_multiplier > 0:
+    if flags.use_sl and params.atr_multiplier > 0:
         stop = entry + params.atr_multiplier * atr
 
     best = entry.copy()
@@ -508,31 +517,31 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
             break
 
         idx = np.where(valid)[0]
-        high = H[idx, b]
-        low = L[idx, b]
+        high = H[idx, b]      # tamaño len(idx)
+        low = L[idx, b]       # tamaño len(idx)
 
-        # MFE / MAE
+        # --- MFE / MAE ---
         mfe[idx] = np.maximum(mfe[idx], (entry[idx] - low) / entry[idx] * 100.0)
         mae[idx] = np.maximum(mae[idx], (high - entry[idx]) / entry[idx] * 100.0)
 
-        # Actualizar best (para trailing)
+        # --- Actualizar best (para trailing) ---
         best[idx] = np.minimum(best[idx], low)
 
         # --- Stop Loss ---
-        hit_sl = high >= stop[idx]
+        hit_sl = high >= stop[idx]               # high size len(idx) == stop[idx] size len(idx) ✅
         if hit_sl.any():
-            j = idx[hit_sl]
-            exit_idx[j] = b
-            exit_price[j] = stop[j]
-            exit_reason[j] = "SL"
-            bars_held[j] = b
-            alive[j] = False
+            j_sl = idx[hit_sl]
+            exit_idx[j_sl] = b
+            exit_price[j_sl] = stop[j_sl]
+            exit_reason[j_sl] = "SL"
+            bars_held[j_sl] = b
+            alive[j_sl] = False
 
-        # --- Take Profit ---
-        still = alive[idx]
+        # --- Take Profit (solo vivos tras SL) ---
+        still = alive[idx]                       # size len(idx)
         if still.any():
-            j = idx[still]
-            hit_tp = low[still] <= target[j]
+            j = idx[still]                       # índices absolutos de vivos
+            hit_tp = low[still] <= target[j]     # low[still] size N_still == target[j] size N_still ✅
             if hit_tp.any():
                 jj = j[hit_tp]
                 exit_idx[jj] = b
@@ -541,7 +550,7 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
                 bars_held[jj] = b
                 alive[jj] = False
 
-        # --- Profit Lock ---
+        # --- Profit Lock (solo vivos tras TP) ---
         if flags.use_profit_lock:
             still = alive[idx]
             if still.any():
@@ -554,7 +563,7 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
                     new_stop = entry[jj] * (1.0 - params.profit_lock_offset_pct / 100.0)
                     stop[jj] = np.minimum(stop[jj], new_stop)
 
-        # --- Break Even ---
+        # --- Break Even (solo vivos tras Profit Lock) ---
         if flags.use_breakeven:
             still = alive[idx]
             if still.any():
@@ -566,7 +575,7 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
                     be_active[jj] = True
                     stop[jj] = np.minimum(stop[jj], entry[jj])
 
-        # --- Trailing ---
+        # --- Trailing (solo vivos tras Break Even) ---
         if flags.use_trailing:
             still = alive[idx]
             if still.any():
@@ -579,14 +588,18 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
                 else:
                     trail_active[j] = True
 
-                active = trail_active[j]
+                active = trail_active[j]          # size N_still
                 if active.any():
-                    jj = j[active]
+                    jj = j[active]                # índices absolutos de trades en trailing activo
                     new_trail = best[jj] + params.trailing_pct / 100.0 * entry[jj]
-                    trail_stop[jj] = np.where(np.isnan(trail_stop[jj]),
-                                              new_trail,
-                                              np.minimum(trail_stop[jj], new_trail))
-                    hit_trail = high[active] >= trail_stop[jj]
+                    trail_stop[jj] = np.where(
+                        np.isnan(trail_stop[jj]),
+                        new_trail,
+                        np.minimum(trail_stop[jj], new_trail),
+                    )
+                    # FIX: antes era `high[active]` (size N_still vs len(idx)) → IndexError.
+                    # Ahora indexamos H[jj, b] (size N_active) contra trail_stop[jj] (size N_active).
+                    hit_trail = H[jj, b] >= trail_stop[jj]
                     if hit_trail.any():
                         jjj = jj[hit_trail]
                         exit_idx[jjj] = b
@@ -595,10 +608,14 @@ def simulate_batch(paths: TradePaths, params: ExitParams, flags: ExitFlags,
                         bars_held[jjj] = b
                         alive[jjj] = False
 
-    # Operaciones que llegan al final
+    # --- Operaciones que llegan al final ---
     for k in range(n):
         if alive[k]:
-            last_b = min(params.max_duration_bars, paths.max_bars - 1)
+            valid_mask = ~np.isnan(C[k])
+            if valid_mask.any():
+                last_b = min(params.max_duration_bars, int(np.where(valid_mask)[0][-1]))
+            else:
+                last_b = 0
             exit_idx[k] = last_b
             exit_price[k] = C[k, last_b] if not np.isnan(C[k, last_b]) else entry[k]
             exit_reason[k] = "MAX_DURATION"
