@@ -1,0 +1,124 @@
+name: Alpha Backtest 2.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: 'Ruta al YAML de configuración (scanner_config.yaml)'
+        required: false
+        default: 'scanner_config.yaml'
+      assets:
+        description: 'CSV de símbolos (vacío = todos los enabled)'
+        required: false
+        default: ''
+      grid_level:
+        description: 'Nivel de grid search (coarse | medium)'
+        required: false
+        default: 'coarse'
+      days_cap:
+        description: 'Límite de días por activo (0 = usar config)'
+        required: false
+        default: '0'
+      exchange:
+        description: 'Exchange (auto | binance | bybit | okx)'
+        required: false
+        default: 'auto'
+  schedule:
+    # Cada domingo 03:00 UTC (ajusta o elimina si no quieres ejecución automática)
+    - cron: '0 3 * * 0'
+  push:
+    paths:
+      - 'scanner_config.yaml'
+      - 'AlphaBacktest20.py'
+      - '.github/workflows/alpha-backtest-2-0.yml'
+
+permissions:
+  contents: write        # necesario solo si vas a commitear approved_assets_exit.yaml
+
+concurrency:
+  group: alpha-backtest-2-0
+  cancel-in-progress: false
+
+jobs:
+  run-alpha-backtest-2-0:
+    name: Alpha Backtest 2.0 — Exit Management
+    runs-on: ubuntu-latest
+    timeout-minutes: 720     # 12 h: el grid search puede ser largo
+
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy pyyaml requests
+
+      - name: Restaurar caché de velas
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: alpha-backtest20-cache-${{ hashFiles('scanner_config.yaml') }}
+          restore-keys: |
+            alpha-backtest20-cache-
+
+      - name: Ejecutar AlphaBacktest20
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          python AlphaBacktest20.py \
+            --config "${{ github.event.inputs.config || 'scanner_config.yaml' }}" \
+            --assets "${{ github.event.inputs.assets || '' }}" \
+            --grid-level "${{ github.event.inputs.grid_level || 'coarse' }}" \
+            --days-cap "${{ github.event.inputs.days_cap || '0' }}" \
+            --exchange "${{ github.event.inputs.exchange || 'auto' }}" \
+            --output-dir results/alpha_backtest_2_0
+
+      - name: Subir artefactos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-backtest-2-0-${{ github.run_id }}
+          path: |
+            results/alpha_backtest_2_0/
+            results/alpha_backtest_2_0/*.csv
+            results/alpha_backtest_2_0/*.json
+            results/alpha_backtest_2_0/*.yaml
+          retention-days: 30
+
+      - name: Guardar log de ejecución
+        if: always()
+        run: |
+          mkdir -p results/alpha_backtest_2_0/logs || true
+          echo "run_id=${{ github.run_id }}" > results/alpha_backtest_2_0/logs/run_meta.txt
+          echo "sha=${{ github.sha }}" >> results/alpha_backtest_2_0/logs/run_meta.txt
+          echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> results/alpha_backtest_2_0/logs/run_meta.txt
+
+      # ─────────────────────────────────────────────────────────────
+      # OPCIONAL: commitear approved_assets_exit.yaml al repo
+      # Descomenta si quieres que el YAML generado quede versionado
+      # y sea consumido directamente por Scanner/Daemon/Streamlit.
+      # ─────────────────────────────────────────────────────────────
+      # - name: Commit approved_assets_exit.yaml
+      #   if: success()
+      #   run: |
+      #     git config user.name 'github-actions[bot]'
+      #     git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      #     if [ -f results/alpha_backtest_2_0/approved_assets_exit.yaml ]; then
+      #       cp results/alpha_backtest_2_0/approved_assets_exit.yaml approved_assets_exit.yaml
+      #       git add approved_assets_exit.yaml
+      #       if ! git diff --cached --quiet; then
+      #         git commit -m "chore: update approved_assets_exit.yaml [skip ci]"
+      #         git push
+      #       else
+      #         echo "approved_assets_exit.yaml sin cambios"
+      #       fi
+      #     fi
